@@ -3,11 +3,9 @@
 const SAYFA = { acik: {}, calisan: {}, sahip: {}, yonetim: {} };
 const ANA = { calisan: '#/bugun', sahip: '#/bugun', yonetim: '#/firmalar' };
 const MENU = {
-  calisan: { nav: [['bugun', 'ev', 'Bugün'], ['haftam', 'takvim', 'Haftam'], ['eksik', 'kutu', 'Eksik bildir']] },
+  calisan: {},
   sahip: {
-    nav: [['bugun', 'ev', 'Bugün'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacak'], ['ekip', 'ekip', 'Ekip'], ['menu', 'menu', 'Menü']],
-    yan: [['bugun', 'ev', 'Bugün'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacaklar'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['hesap', 'banka', 'Gelir gider'], ['makbuzlar', 'yaz', 'Makbuz ve fatura'], ['rapor', 'not', 'Aylık rapor'], ['ekip', 'ekip', 'Ekip'], ['eksikler', 'kutu', 'Eksikler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'not', 'Firma profili'], ['uyelik', 'kart', 'Üyeliğim'], ['ayarlar', 'ayar', 'Ayarlar']],
-    yer: { gecmis: 'alacak' } // telefonda alttaki hangi düğme yanar
+    yan: [['bugun', 'ev', 'Ana sayfa'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Binalarım'], ['alacak', 'cuz', 'Alacaklarım'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['hesap', 'grafik', 'Gelir gider'], ['makbuzlar', 'yaz', 'Makbuz ve fatura'], ['rapor', 'not', 'Aylık rapor'], ['ekip', 'ekip', 'Çalışanlarım'], ['eksikler', 'kutu', 'Eksik malzemeler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'kalem', 'Firma bilgilerim'], ['uyelik', 'kart', 'Üyeliğim'], ['ayarlar', 'ayar', 'Ayarlar']]
   },
   yonetim: { nav: [['firmalar', 'bina', 'Firmalar'], ['odemeler', 'para', 'Ödemeler'], ['paketler', 'kart', 'Paketler'], ['destek', 'destek', 'Destek'], ['ayarlar', 'ayar', 'Ayarlar']] }
 };
@@ -20,16 +18,16 @@ const degistir = y => { history.replaceState(null, '', y); ciz(); };
 const parcala = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
 
 /* ---------- ortak parçalar ---------- */
-const ust = ({ ad, alt, geri, sag }) => h`<header class="ust">${geri && h`<a class="geri" href="${geri}" aria-label="Geri">${ic('geri', 28)}</a>`}<div><h1 tabindex="-1">${ad}</h1>${alt && h`<small class="rak">${alt}</small>`}</div>${sag && h`<div class="ustsag">${sag}</div>`}</header>`;
-const yuv = (s, ad, yol, sayi) => h`<a class="yuv ${sayi ? 'nokta' : ''}" href="${yol}" aria-label="${ad}"${sayi ? h` data-sayi="${sayi > 99 ? '99+' : sayi}"` : ''}>${ic(s, 24)}</a>`;
-const yuvD = (s, ad, e) => h`<button class="yuv" data-e="${e}" aria-label="${ad}">${ic(s, 25)}</button>`;
+const ust = ({ ad, alt, geri, sag }) => h`<header class="ust ${geri && 'gerili'}">${geri && h`<a class="geri" href="${geri}">${ic('geri', 26)}Geri</a>`}${ad && h`<div class="basl"><h1 tabindex="-1">${ad}</h1>${alt && h`<small class="rak">${alt}</small>`}</div>`}${sag && h`<div class="ustsag">${sag}</div>`}</header>`;
+const yuv = (s, ad, yol, sayi) => h`<a class="ustd" href="${yol}"${sayi ? h` data-sayi="${sayi > 99 ? '99+' : sayi}" aria-label="${ad}, ${sayi} yeni"` : ''}>${ic(s, 24)}${ad}</a>`;
+const yuvD = (s, ad, e) => h`<button type="button" class="ustd" data-e="${e}">${ic(s, 24)}${ad}</button>`;
 const araY = t => `tel:+90${telTemiz(t)}`;
-const ara = (t, kisi) => t && h`<a class="yuv" href="${araY(t)}" aria-label="${kisi || 'Ofisi'} ara">${ic('tel', 24)}</a>`;
+const ara = (t, kisi) => t && h`<a class="ustd" href="${araY(t)}" aria-label="${kisi || 'Ofisi'} ara">${ic('tel', 24)}${kisi ? 'Ara' : 'Ofisi ara'}</a>`;
 const et = (s, c) => h`<span class="sag et ${c}">${s}</span>`;
-const dug = (ad, e, o = {}) => h`<button class="dug ${o.c || ''}" ${o.tur ? h`type="${o.tur}"` : h`type="button" data-e="${e}"`} ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 25)}<span>${ad}</span></button>`;
-const dugY = (ad, yol, o = {}) => h`<a class="dug ${o.c || ''}" href="${yol}">${o.ic && ic(o.ic, 25)}<span>${ad}</span></a>`;
-const mini = (ad, e, o = {}) => h`<button type="button" class="mini ${o.c || ''}" data-e="${e}" ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 17)}${ad}</button>`;
-const miniY = (ad, yol, o = {}) => h`<a class="mini ${o.c || ''}" href="${yol}" ${o.dis && ham('target="_blank" rel="noopener noreferrer"')}>${o.ic && ic(o.ic, 17)}${ad}</a>`;
+const dug = (ad, e, o = {}) => h`<button class="dug ${o.c || ''}" ${o.tur ? h`type="${o.tur}"` : h`type="button" data-e="${e}"`} ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 28)}<span>${ad}</span></button>`;
+const dugY = (ad, yol, o = {}) => h`<a class="dug ${o.c || ''}" href="${yol}">${o.ic && ic(o.ic, 28)}<span>${ad}</span></a>`;
+const mini = (ad, e, o = {}) => h`<button type="button" class="mini ${o.c || ''}" data-e="${e}" ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 21)}${ad}</button>`;
+const miniY = (ad, yol, o = {}) => h`<a class="mini ${o.c || ''}" href="${yol}" ${o.dis && ham('target="_blank" rel="noopener noreferrer"')}>${o.ic && ic(o.ic, 21)}${ad}</a>`;
 let alanNo = 0;
 const alan = (etiket, ad, deger = '', o = {}) => { const n = `a${++alanNo}`; return h`<div><label class="etk" for="${n}">${etiket}</label>${o.cok ? h`<textarea class="alan" id="${n}" name="${ad}" maxlength="${o.en || 500}" placeholder="${o.ip || ''}">${deger}</textarea>` : h`<input class="alan ${o.c || ''}" id="${n}" name="${ad}" type="${o.tur || 'text'}" value="${deger}" maxlength="${o.en || 120}" placeholder="${o.ip || ''}" ${o.mod && h`inputmode="${o.mod}"`} autocomplete="${o.oto || 'off'}" ${o.max && h`max="${o.max}"`} ${o.ham && ham('autocapitalize="none" spellcheck="false"')}>`}</div>`; };
 const secim = (etiket, ad, liste, deger, o = {}) => { const n = `a${++alanNo}`; return h`<div>${etiket && h`<label class="etk" for="${n}">${etiket}</label>`}<select class="alan" id="${n}" name="${ad}" ${!etiket && h`aria-label="${o.ad || ad}"`} ${o.d && h`data-d="${o.d}"`}>${o.bos && h`<option value="">${o.bos}</option>`}${liste.map(([v, a]) => h`<option value="${v}" ${String(v) === String(deger) && ham('selected')}>${a}</option>`)}</select></div>`; };
@@ -40,6 +38,15 @@ const cipler = (ad, liste, secili, o = {}) => h`<div class="cips ${o.c || ''}" d
 const anahtar = (ad, v, o = {}) => h`<button type="button" class="an" role="switch" aria-checked="${v ? 'true' : 'false'}" data-an="${ad}" aria-label="${o.ad || ad}" ${o.d && h`data-d="${o.d}"`} ${o.id && h`data-id="${o.id}"`}></button>`;
 const bosluk = (metin, d) => h`<div class="bosluk"><div>${metin}</div>${d}</div>`;
 const fotoKutu = (f, e = 'foto') => h`<button type="button" class="foto" data-e="${e}" data-id="${f.id}" aria-label="${f.etiket} fotoğrafını büyüt">${fotoIc(f)}<span class="rak">${f.etiket} ${anSaat(f.an)}</span></button>`;
+
+/* ay, hafta gibi ileri geri geçişler: yol boşsa düğme soluk durur */
+const gecis = (ad, once, sonra, ne = '') => h`<div class="gecis"><div class="ad bb orta">${ad}</div><div class="iki">${[[once, 'Önceki', true], [sonra, 'Sonraki', false]].map(([y, a, sol]) => y ? h`<a class="mini" href="${y}" aria-label="${a}${ne && ` ${ne}`}">${sol && ic('geri', 21)}${a}${!sol && ic('ileri', 21)}</a>` : h`<span class="mini soluk" aria-hidden="true">${sol && ic('geri', 21)}${a}${!sol && ic('ileri', 21)}</span>`)}</div></div>`;
+/* ana sayfanın üstü: selam, bugünün halkası */
+const selam = () => { const s = new Date().getHours(); return s < 5 ? 'İyi geceler' : s < 12 ? 'Günaydın' : s < 18 ? 'İyi günler' : 'İyi akşamlar'; };
+const halka = (n, t) => h`<div class="halka" role="img" aria-label="${t} işten ${n} tanesi bitti"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/>${n > 0 && h`<circle class="dolu" cx="18" cy="18" r="15" stroke-dasharray="${(94.25 * n / t).toFixed(1)} 95"/>`}</svg><b>${n}</b></div>`;
+const hero = ({ ad, gun, n, t, sag }) => h`<header class="hero"><div class="hs"><div><div class="gunu">${gun}</div><h1 tabindex="-1">${ad}</h1></div>${sag}</div><div class="hdu">${t > 0 && halka(n, t)}<p>${t ? h`Bugün ${t} iş var.<br>${!n ? 'Henüz biten yok.' : n >= t ? 'Hepsi bitti.' : `${sayiU(n)} bitti.`}` : 'Bugün iş yok.'}</p></div></header>`;
+const ktu = (renk, i, ad, alt, yol) => h`<a class="ktu" href="${yol}"><span class="si ${renk}">${ic(i, 34)}</span><div><div class="n">${ad}</div><div class="r rak">${alt}</div></div></a>`;
+const ktuEn = (renk, i, ad, alt, yol) => h`<a class="ktu en" href="${yol}"><span class="si ${renk}">${ic(i, 34)}</span><div><div class="n">${ad}</div><div class="r">${alt}</div></div><span class="ok2">${ic('ileri', 26)}</span></a>`;
 
 /* ekrandaki alanları topla */
 function topla(kk) {
@@ -83,15 +90,22 @@ async function kopyala(metin) {
 const wpY = (tel, metin) => `https://wa.me/${telTemiz(tel).length === 10 ? '90' + telTemiz(tel) : ''}?text=${encodeURIComponent(metin)}`;
 /* ID ve tek kullanımlık kod, yalnız bu an görünür */
 const kodPenceresi = ({ id, kod, ad }, tel, kim) => {
-  const metin = `Merhaba. Temizlik uygulaması için giriş bilgin:\nID: ${id}\nİlk giriş kodu: ${kodYaz(kod)}\nKod bir kez çalışır, şifreni kendin belirlersin.`;
+  const metin = `Merhaba. Avucumda için giriş bilgin:\nID: ${id}\nİlk giriş kodu: ${kodYaz(kod)}\nKod bir kez çalışır, şifreni kendin belirlersin.`;
   return pencere(h`<div class="ic2"><h2>${ad}</h2><div class="kart vur orta"><div class="iki"><div><div class="alt">${kim}</div><div class="kod rak" id="yeniId">${id}</div></div><div><div class="alt">İlk giriş kodu</div><div class="kod rak" id="yeniKod">${kodYaz(kod)}</div></div></div><p class="alt" style="margin-top:9px">Kod bir kez çalışır, şifresini kendi belirler. Bu kodu bir daha göremezsin.</p></div>${dug('Kopyala', 'kopya', { c: 'kisa', ic: 'kopya' })}<a class="dug bos kisa" href="${wpY(tel, metin)}" target="_blank" rel="noopener noreferrer">${ic('wp', 22)}WhatsApp’ta aç</a>${dug('Tamam', 'kapat', { c: 'bos kisa' })}</div>`, { kopya: () => { kopyala(metin); } });
 };
 
 /* ---------- çizim ---------- */
 const KABUK = (rol, ic2, sec, s) => {
   const m = MENU[rol], no = { bildirim: s?.bildirim, eksikler: s?.eksik, destek: s?.destek };
-  return h`<div class="uyg ${rol} ${sec && 'navli'}">${m.yan && h`<nav class="yan" aria-label="Sayfalar"><div class="mar">${rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}</div>${m.yan.map(([y, i, a]) => h`<a href="#/${y}" class="${sec === y && 'sec'}" ${sec === y && ham('aria-current="page"')}>${ic(i)}${a}${no[y] ? h`<span class="say">${no[y]}</span>` : ''}</a>`)}</nav>`}<main class="ana">${ic2}</main>${sec && h`<nav class="nav" aria-label="Sayfalar">${m.nav.map(([y, i, a]) => { const se = m.yer?.[sec] || sec, b = se === y || (y === 'menu' && !m.nav.some(n => n[0] === se)); return h`<a href="#/${y}" class="${b && 'sec'}" ${b && ham('aria-current="page"')}>${ic(i, 25)}${a}</a>`; })}</nav>`}</div>`;
+  return h`<div class="uyg ${rol} ${(sec || rol !== 'yonetim') && 'navli'}">${m.yan && h`<nav class="yan" aria-label="Sayfalar"><div class="mar">${logo(44)}<span>${rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}</span></div>${m.yan.map(([y, i, a]) => h`<a href="#/${y}" class="${sec === y && 'sec'}" ${sec === y && ham('aria-current="page"')}>${ic(i)}${a}${no[y] ? h`<span class="say">${no[y]}</span>` : ''}</a>`)}${rol === 'sahip' && h`<button type="button" class="yr" data-yardim>${ic('soru')}Yardım</button>`}</nav>`}<main class="ana">${ic2}</main>${rol !== 'yonetim' ? h`<nav class="altb" aria-label="Ana sayfa ve yardım">${parcala()[0] !== 'bugun' && !ben.paketsiz && !ben.bitti && h`<a class="altd" href="#/bugun">${ic('ev', 26)}Ana sayfa</a>`}<button type="button" class="altd" data-yardim>${ic('soru', 27)}Yardım</button></nav>` : sec && h`<nav class="nav" aria-label="Sayfalar">${m.nav.map(([y, i, a]) => h`<a href="#/${y}" class="${sec === y && 'sec'}" ${sec === y && ham('aria-current="page"')}>${ic(i, 27)}${a}</a>`)}</nav>`}</div>`;
 };
+/* sayfa geçişinin yönü: daha önce gelinen sayfaya dönülüyorsa geri */
+const gecYol = [];
+function gecis2(tazele) {
+  const y = location.hash, i = gecYol.lastIndexOf(y); if (tazele || gecYol[gecYol.length - 1] === y) { delete kok.dataset.gec; return; }
+  const geri = i >= 0; if (geri) gecYol.length = i + 1; else gecYol.push(y);
+  kok.dataset.gec = geri ? 'geri' : 'ileri';
+}
 async function ciz(tazele) {
   const no = ++sira, [ad = '', ...p] = parcala();
   try {
@@ -100,16 +114,16 @@ async function ciz(tazele) {
     ben = Veri.oturumVar() ? await Veri.ben() : null;
     const rol = ad === 'davet' ? 'acik' : ben?.rol || 'acik', S = SAYFA[rol];
     let f = S[ad];
-    if (rol === 'sahip' && ben.paketsiz && !['paket', 'onay', 'ayarlar', 'sifre', 'yardim'].includes(ad)) { degistir('#/paket'); return; }
-    if (ben?.bitti && rol !== 'acik' && rol !== 'yonetim' && !(rol === 'sahip' && ['uyelik', 'uyelikodeme', 'paket', 'gecmis', 'kayit'].includes(ad)) && !['ayarlar', 'sifre', 'yardim'].includes(ad)) { if (rol === 'sahip') { degistir('#/uyelik'); return; } f = async () => ({ baslik: 'Üyelik bitti', html: h`${ust({ ad: ben.firmaAd })}<div class="govde">${bosluk('Firmanın üyeliği bitti. Şirket sahibine söyle, yenileyince kaldığın yerden devam edersin.')}</div>` }); }
+    if (rol === 'sahip' && ben.paketsiz && !['paket', 'onay', 'ayarlar', 'sifre', 'yardim', 'destek'].includes(ad)) { degistir('#/paket'); return; }
+    if (ben?.bitti && rol !== 'acik' && rol !== 'yonetim' && !(rol === 'sahip' && ['uyelik', 'uyelikodeme', 'paket', 'gecmis', 'kayit'].includes(ad)) && !['ayarlar', 'sifre', 'yardim', ...(rol === 'sahip' ? ['destek'] : [])].includes(ad)) { if (rol === 'sahip') { degistir('#/uyelik'); return; } f = async () => ({ baslik: 'Üyelik bitti', html: h`${ust({ ad: ben.firmaAd })}<div class="govde">${bosluk('Firmanın üyeliği bitti. Şirket sahibine söyle, yenileyince kaldığın yerden devam edersin.')}</div>` }); }
     if (!f) { const y = rol === 'acik' ? '#/giris' : ANA[rol]; if (location.hash !== y) { degistir(y); return; } f = S[rol === 'acik' ? 'giris' : ANA[rol].slice(2)]; }
     const s = await f(...p), say = rol === 'sahip' ? await Veri.sahip.sayilar() : rol === 'yonetim' ? { destek: await Veri.yonetim.destekSayi() } : null;
     if (no !== sira) { s.birak?.(); return; }
     const html = rol === 'acik' ? cev(s.html) : KABUK(rol, s.html, s.nav, say).s, ayni = html.replace(/(id|for)="a\d+"/g, '');
     if (tazele && ayni === sonHtml) { simdiki = { ...s, ad }; return; }
     if (!tazele) simdiki?.birak?.();
-    const y = scrollY; sonHtml = ayni; kok.innerHTML = html; simdiki = { ...s, ad };
-    document.title = s.baslik ? `${s.baslik} – Temizlik` : 'Temizlik';
+    const y = scrollY; sonHtml = ayni; gecis2(tazele); kok.innerHTML = html; simdiki = { ...s, ad };
+    document.title = s.baslik ? `${s.baslik} – Avucumda` : 'Avucumda';
     if (tazele) scrollTo(0, y); else { scrollTo(0, 0); kok.querySelector('h1')?.focus({ preventScroll: true }); }
     s.hazir?.(kok);
   } catch (e) {
@@ -122,7 +136,7 @@ async function ciz(tazele) {
   }
 }
 /* Kendiliğinden tazeleme: yalnız liste sayfaları, kullanıcı yazı yazmıyorken */
-const tazele = () => { if (simdiki?.canli && !document.hidden && !document.querySelector('dialog[open]') && !kok.contains(document.activeElement?.closest('input,textarea,select'))) ciz(true); };
+const tazele = () => { if (simdiki?.canli && !document.hidden && !document.querySelector('.gosteri') && !document.querySelector('dialog[open]') && !kok.contains(document.activeElement?.closest('input,textarea,select'))) ciz(true); };
 
 /* ---------- olaylar ---------- */
 async function calistir(adi, o, el) {

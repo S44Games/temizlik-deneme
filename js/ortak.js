@@ -57,6 +57,13 @@ const unluBiter = ad => /[aıoueiöü]$/.test(ad.toLocaleLowerCase('tr'));
 const adaEk = ad => `${ad}'${unluBiter(ad) ? 'y' : ''}${'aıou'.includes(sonUnlu(ad)) ? 'a' : 'e'}`;
 const adinEk = ad => `${ad}'${unluBiter(ad) ? 'n' : ''}${{ a: 'ı', ı: 'ı', o: 'u', u: 'u', e: 'i', i: 'i', ö: 'ü', ü: 'ü' }[sonUnlu(ad)]}n`;
 
+/* 3'ü, 6'sı, 10'u */
+const sayiU = n => n + ({ 1: "'i", 2: "'si", 3: "'ü", 4: "'ü", 5: "'i", 6: "'sı", 7: "'si", 8: "'i", 9: "'u" }[n % 10] || { 10: "'u", 20: "'si", 30: "'u", 40: "'ı", 50: "'si", 60: "'ı", 70: "'i", 80: "'i", 90: "'ı" }[n % 100] || "'ü");
+/* Lale Apartmanı'na, Deniz Plaza'ya, B Blok'a; Mehmet'i, A Ekibi'ni */
+const iyelikli = ad => /(Apartmanı|Sitesi|Evleri|Konakları|Konutları|Merkezi|Binası|Hanı|Okulu|Ekibi|İşhanı)$/.test(ad);
+const yereEk = ad => iyelikli(ad) ? `${ad}'n${'aıou'.includes(sonUnlu(ad)) ? 'a' : 'e'}` : adaEk(ad);
+const adiEk = ad => `${ad}'${iyelikli(ad) ? 'n' : unluBiter(ad) ? 'y' : ''}${{ a: 'ı', ı: 'ı', o: 'u', u: 'u', e: 'i', i: 'i', ö: 'ü', ü: 'ü' }[sonUnlu(ad)]}`;
+
 /* Para: TL, en çok iki kuruş basamağı */
 const yuvar = n => Math.round(n * 100) / 100;
 const para = n => yuvar(n).toLocaleString('tr-TR', { minimumFractionDigits: yuvar(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });

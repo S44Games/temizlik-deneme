@@ -2,13 +2,13 @@
 /* Giriş, ilk giriş, ve bütün rollerin ortak ayar sayfaları */
 const kapiBekler = { al() { try { return sessionStorage.getItem('kapi') || ''; } catch { return ''; } }, koy(k) { try { k ? sessionStorage.setItem('kapi', k) : sessionStorage.removeItem('kapi'); } catch { /* gizli */ } } };
 async function girildi(rol) { const k = kapiBekler.al(); kapiBekler.koy(''); ben = await Veri.ben(); if (k) { await kapiGeldi(k); return; } git(ANA[rol]); }
-const amblem = h`<div style="width:88px;height:88px;border-radius:24px;background:var(--ana);color:var(--ust);display:grid;place-items:center;margin:0 auto 14px">${ic('ok', 56)}</div>`;
+const amblem = () => h`<div style="display:grid;justify-items:center;margin-bottom:14px">${logo(108)}</div>`;
 
 SAYFA.acik.giris = async () => {
   const kapi = kapiBekler.al(), d = await Veri.denemeDurumu();
   return {
     baslik: 'Giriş', html: h`<div class="uyg calisan"><main class="ana"><div class="govde" style="padding:calc(34px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));gap:14px">
-<div class="orta">${amblem}<h1 tabindex="-1" style="font-size:27px">Hoş geldin</h1><p class="alt b">Temizlik işlerin tek yerde</p></div>
+<div class="orta">${amblem()}<h1 tabindex="-1" style="font-size:38px;letter-spacing:-1px;line-height:1.1">Avucumda</h1><p class="alt b" style="margin-top:4px">Bütün firma avucunun içinde</p></div>
 ${kapi && h`<div class="kart mavik"><div class="ad">Kapı kodu okundu</div><div class="alt">Giriş yapınca işin açılır.</div></div>`}
 <form data-g="gir" style="display:grid;gap:13px">${alan('E-posta ya da ID', 'id', '1042', { oto: 'off', ham: 1, en: 120, ip: '' })}${alan('Şifre', 'sifre', 'deneme1234', { tur: 'password', oto: 'off', en: 100 })}
 <div class="sat"><div><div class="ad">Beni tanı</div><div class="alt">Bir dahaki sefere sormaz</div></div>${anahtar('hatirla', true, { ad: 'Beni tanı' })}</div>
@@ -17,10 +17,10 @@ ${dug('Giriş yap', '', { tur: 'submit' })}</form>
 <a class="kart vur sat" href="#/uye"><div><div class="ad">Firman mı var? Üye ol</div><div class="alt">${d.gun2 ? `${d.gun2} gün ücretsiz dene, paketini` : 'Paketini'} kendin seç</div></div><span class="sag yana">${ic('ileri', 24)}</span></a>
 <div class="kart"><div class="ad">Çalışan mısın?</div><div class="alt">Üye olma, para ödeme. Firmandan davet bağlantısı iste.</div></div>
 <section class="kart" aria-label="Deneme"><div class="sat bol"><span class="bas">Başka biri olarak gir</span><span class="alt sag">Tek dokunuş</span></div>
-<div class="iki">${DENEME_GIRIS.map(g => h`<button class="mini" style="flex-direction:column;gap:0;min-height:56px;min-width:0" data-e="dene" data-id="${g.id}"><span>${g.ad}</span><span class="alt" style="font-weight:500">${g.alt}</span></button>`)}</div>
+<div class="iki">${DENEME_GIRIS.map(g => h`<button class="mini" style="flex-direction:column;gap:0;min-height:68px;min-width:0;padding:9px 6px;white-space:normal" data-e="dene" data-id="${g.id}"><span>${g.ad}</span><span class="alt" style="font-weight:500">${g.alt}</span></button>`)}</div>
 ${d.eski && h`<p class="alt" style="margin-top:10px">Örnek işler ${gunAy(d.gun)} gününe göre kurulu. Bugüne göre kurmak için sıfırla.</p>`}
 <p class="alt" style="margin-top:10px">Bilgiler yalnız bu cihazda durur. Firmalar ve kişiler uydurmadır.</p>
-<button class="yazi" style="padding:10px 0 0;font-size:16px" data-e="sifirla">Deneme verisini sıfırla</button></section>
+<button class="yazi" style="padding:10px 0 0;" data-e="sifirla">Deneme verisini sıfırla</button></section>
 </div></main></div>`,
     eylem: {
       async gir(_, v) {
@@ -51,14 +51,13 @@ SAYFA.acik.ilk = async () => {
 
 /* ---------- ayarlar (üç rolde aynı) ---------- */
 const ayarlar = async () => {
-  const r = ben.rol, t = Tema.oku();
+  const r = ben.rol;
   return {
     baslik: 'Ayarlar', nav: r === 'calisan' ? '' : 'ayarlar',
-    html: h`${ust({ ad: 'Ayarlar', alt: r === 'calisan' ? `${ben.ad}, ${ben.firmaAd}` : `${ben.ad}, ${ben.eposta || `ID ${ben.id}`}`, geri: r === 'calisan' ? '#/bugun' : r === 'sahip' ? '#/menu' : '' })}<div class="govde dar"><div><div class="bas bol">Görünüm</div><div class="gor" data-ad="tema" data-tek data-d="tema" role="group" aria-label="Görünüm">${[['acik', 'gun', 'Açık'], ['koyu', 'ay', 'Koyu'], ['ayni', 'cep', 'Telefonla aynı']].map(([v, i, a]) => h`<button type="button" data-sec="${v}" aria-pressed="${v === t ? 'true' : 'false'}">${ic(i, 30)}${a}</button>`)}</div></div>
-<div>${r === 'calisan' && h`<div class="bag">${ic('zil', 25)}<span>Bildirimler<span class="alt sol" style="font-weight:400">Yeni iş haberi bugün sayfasında çıkar</span></span>${anahtar('bildirim', ben.bildirim, { ad: 'Bildirimler', d: 'bildirim' })}</div>`}${r === 'sahip' && h`<a class="bag" href="#/bildirim">${ic('zil', 25)}Bildirimler<span class="ok2">${ic('ileri')}</span></a>`}
-${ben.sifreli && h`<a class="bag" href="#/sifre">${ic('kilit', 25)}Şifremi değiştir<span class="ok2">${ic('ileri')}</span></a>`}${r !== 'yonetim' && h`<a class="bag" href="#/yardim">${ic('soru', 25)}Yardım<span class="ok2">${ic('ileri')}</span></a>`}</div>
+    html: h`${ust({ ad: 'Ayarlar', alt: r === 'calisan' ? `${ben.ad}, ${ben.firmaAd}` : `${ben.ad}, ${ben.eposta || `ID ${ben.id}`}`, geri: r === 'calisan' ? '#/bugun' : r === 'sahip' ? '#/menu' : '' })}<div class="govde dar"><div>${r === 'calisan' && h`<div class="bag">${ic('zil', 25)}<span>Bildirimler<span class="alt sol" style="font-weight:400">Yeni iş haberi bugün sayfasında çıkar</span></span>${anahtar('bildirim', ben.bildirim, { ad: 'Bildirimler', d: 'bildirim' })}</div>`}${r === 'sahip' && h`<a class="bag" href="#/bildirim">${ic('zil', 25)}Bildirimler<span class="ok2">${ic('ileri')}</span></a>`}
+${ben.sifreli && h`<a class="bag" href="#/sifre">${ic('kilit', 25)}Şifremi değiştir<span class="ok2">${ic('ileri')}</span></a>`}${r !== 'yonetim' && h`<button type="button" class="bag son" data-yardim>${ic('soru', 25)}Yardım<span class="ok2">${ic('ileri')}</span></button>`}</div>
 <div class="dip">${dug('Çıkış yap', 'cikis', { c: 'bos kisa', ic: 'cikis' })}</div></div>`,
-    eylem: { tema: (_, v) => Tema.yaz(v.tema), bildirim: (_, v) => Veri.bildirimAc(v.bildirim), cikis: async () => { if (!ben.sifreli && !await sor('Çıkış yapılsın mı?', 'Yeniden girmek için firmandan yeni davet bağlantısı istersin.', 'Çıkış yap')) return; await Veri.cikis(); ben = null; git('#/giris'); } }
+    eylem: { bildirim: (_, v) => Veri.bildirimAc(v.bildirim), cikis: async () => { if (!ben.sifreli && !await sor('Çıkış yapılsın mı?', 'Yeniden girmek için firmandan yeni davet bağlantısı istersin.', 'Çıkış yap')) return; await Veri.cikis(); ben = null; git('#/giris'); } }
   };
 };
 const sifre = async () => ({
