@@ -10,19 +10,22 @@ SAYFA.acik.giris = async () => {
     baslik: 'Giriş', html: h`<div class="uyg calisan"><main class="ana"><div class="govde" style="padding:calc(34px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));gap:14px">
 <div class="orta">${amblem}<h1 tabindex="-1" style="font-size:27px">Hoş geldin</h1><p class="alt b">Şirket sahibi de çalışan da buradan girer</p></div>
 ${kapi && h`<div class="kart mavik"><div class="ad">Kapı kodu okundu</div><div class="alt">Giriş yapınca işin açılır.</div></div>`}
-<form data-g="gir" style="display:grid;gap:13px">${alan('ID', 'id', '', { oto: 'username', ham: 1, en: 20, ip: '' })}${alan('Şifre', 'sifre', '', { tur: 'password', oto: 'current-password', en: 100 })}
+<form data-g="gir" style="display:grid;gap:13px">${alan('ID', 'id', '1042', { oto: 'off', ham: 1, en: 20, ip: '' })}${alan('Şifre', 'sifre', 'deneme1234', { tur: 'password', oto: 'off', en: 100 })}
 <div class="sat"><div><div class="ad">Beni tanı</div><div class="alt">Bir dahaki sefere sormaz</div></div>${anahtar('hatirla', true, { ad: 'Beni tanı' })}</div>
 ${dug('Giriş yap', '', { tur: 'submit' })}</form>
 <button class="yazi orta" data-e="unuttum">Şifremi unuttum</button>
 <a class="kart vur sat" href="#/ilk"><div><div class="ad">İlk girişin mi?</div><div class="alt">Sana verilen kodu yaz, şifreni kendin belirle.</div></div><span class="sag yana">${ic('ileri', 24)}</span></a>
-<section class="kart" aria-label="Deneme"><div class="sat bol"><span class="bas">Deneme</span><span class="alt sag">Tek dokunuşla gir</span></div>
+<section class="kart" aria-label="Deneme"><div class="sat bol"><span class="bas">Başka biri olarak gir</span><span class="alt sag">Tek dokunuş</span></div>
 <div class="iki">${DENEME_GIRIS.map(g => h`<button class="mini" style="flex-direction:column;gap:0;min-height:56px;min-width:0" data-e="dene" data-id="${g.id}"><span>${g.ad}</span><span class="alt" style="font-weight:500">${g.alt}</span></button>`)}</div>
 ${d.eski && h`<p class="alt" style="margin-top:10px">Örnek işler ${gunAy(d.gun)} gününe göre kurulu. Bugüne göre kurmak için sıfırla.</p>`}
 <p class="alt" style="margin-top:10px">Bilgiler yalnız bu cihazda durur. Firmalar ve kişiler uydurmadır.</p>
 <button class="yazi" style="padding:10px 0 0;font-size:16px" data-e="sifirla">Deneme verisini sıfırla</button></section>
 </div></main></div>`,
     eylem: {
-      async gir(_, v) { const r = await Veri.giris(v.id, v.sifre, v.hatirla); if (r === 'ilk') { ilkBilgi = { id: v.id, kod: v.sifre, hatirla: v.hatirla }; git('#/ilk'); } else await girildi(r); },
+      async gir(_, v) {
+        // DENEME SÜRÜMÜ: örnek kimliklerde şifre sorulmaz, düğmeye basınca girilir. Asıl sürümde bu satır kalkar.
+        const o = v.id.trim() || '1042'; if (DENEME_GIRIS.some(g => g.id === o)) { await girildi(await Veri.denemeGiris(o, v.hatirla)); return; }
+        const r = await Veri.giris(v.id, v.sifre, v.hatirla); if (r === 'ilk') { ilkBilgi = { id: v.id, kod: v.sifre, hatirla: v.hatirla }; git('#/ilk'); } else await girildi(r); },
       async dene(el) { await girildi(await Veri.denemeGiris(el.dataset.id)); },
       unuttum: () => pencere(h`<div class="ic2"><h2>Şifremi unuttum</h2><p><b>Çalışansan:</b> Şirket sahibine söyle. Ekip sayfasından sana yeni kod verir.</p><p><b>Şirket sahibiysen:</b> Yönetime söyle. Sana yeni kod verir.</p><p>Yeni kodu “İlk girişin mi?” bölümüne yaz, şifreni yeniden belirle.</p>${dug('Tamam', 'kapat', { c: 'kisa' })}</div>`),
       sifirla: async () => { if (await sor('Deneme verisi sıfırlansın mı?', 'Bu cihazda yazdığın her şey silinir, örnek veriler baştan kurulur. Geri alınamaz.', 'Sıfırla', 'kirm')) { await Veri.sifirla(); kapiBekler.koy(''); haber('Baştan kuruldu'); ciz(); } }

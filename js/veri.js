@@ -158,7 +158,7 @@ const Veri = (() => {
       acikMi(k, f); return oturumAc(k, hatirla);
     },
     /* YALNIZ DENEME: tek dokunuşla giriş. Gerçek sürümde silinecek. */
-    async denemeGiris(id) { if (!DENEME_GIRIS.some(g => g.id === id)) throw new Hata('Kayıt bulunamadı.'); const [k, f] = await kimlik(id); acikMi(k, f); return oturumAc(k, false); },
+    async denemeGiris(id, hatirla = false) { if (!DENEME_GIRIS.some(g => g.id === id)) throw new Hata('Kayıt bulunamadı.'); const [k, f] = await kimlik(id); acikMi(k, f); return oturumAc(k, hatirla); },
     /* YALNIZ DENEME: kapıda kâğıt olmadığı için kodun sayısını gösterir. */
     async denemeKapiSayisi(isId) { const { k, F } = await yetki('calisan'); return oku(['isler', 'siteler'], async a => { const i = benim(await a.al('isler', isId), F); if (i.calisanId !== k.id) return ''; return (await a.al('siteler', i.siteId)).bloklar.find(b => b.id === i.blokId)?.sayi || ''; }); },
     async kodDogru(id, kod) { await kodBak(id, kod); },
