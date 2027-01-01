@@ -1,5 +1,5 @@
 // İnternetsiz çalışma. Dosyalardan biri değişince SURUM da değişmeli, yoksa telefon eskisini gösterir.
-const SURUM = 'temizlik-deneme-8';
+const SURUM = 'temizlik-deneme-9';
 const DOSYA = ['./', 'index.html', 'uygulama.css', 'manifest.webmanifest',
   'js/ortak.js', 'js/simge.js', 'js/karekod.js', 'js/ornek.js', 'js/veri.js', 'js/arayuz.js', 'js/kamera.js',
   'js/giris.js', 'js/calisan.js', 'js/sahip.js', 'js/yonetim.js', 'js/kayit.js', 'js/uyelik.js', 'js/ekip.js', 'js/para.js', 'js/yardim.js', 'js/basla.js', 'yazi/rubik.woff2',
