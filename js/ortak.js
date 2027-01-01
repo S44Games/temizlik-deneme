@@ -61,12 +61,16 @@ const adinEk = ad => `${ad}'${unluBiter(ad) ? 'n' : ''}${{ a: 'ı', ı: 'ı', o:
 const yuvar = n => Math.round(n * 100) / 100;
 const para = n => yuvar(n).toLocaleString('tr-TR', { minimumFractionDigits: yuvar(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const paraOku = s => {
+  const eksi = /^\s*[-−–]/.test(s); // eksi yazılırsa eksi kalır, tutar diye kabul edilmez
   s = String(s).replace(/[^\d.,]/g, '');
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (!/^\d+\.\d{1,2}$/.test(s)) s = s.replace(/\./g, '');
   const n = parseFloat(s);
-  return Number.isFinite(n) ? yuvar(n) : 0;
+  return Number.isFinite(n) ? yuvar(eksi ? -n : n) : 0;
 };
+/* KDV: tutar KDV dahil ya da hariç yazılabilir; matrah + kdv her zaman toplamı tutar */
+const kdvHesap = (tutar, oran, dahil) => { if (dahil) { const matrah = yuvar(tutar / (1 + oran / 100)); return { matrah, kdv: yuvar(tutar - matrah), toplam: yuvar(tutar) }; } const kdv = yuvar(tutar * oran / 100); return { matrah: yuvar(tutar), kdv, toplam: yuvar(tutar + kdv) }; };
+const dkSoz = n => n < 60 ? `${n} dk` : `${Math.floor(n / 60)} sa${n % 60 ? ` ${n % 60} dk` : ''}`;
 
 const noYaz = n => String(n).padStart(4, '0');
 /* Excel için ; ayraçlı satır. Kişinin yazdığı = + - @ ile başlayan yazı formül sayılmasın diye başına ' konur. */

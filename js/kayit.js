@@ -14,10 +14,9 @@ async function indir(ad, icerik, tur) {
 const dosyaAdi = b => `${b.replace(/[çğıöşüÇĞİÖŞÜâ]/g, k => 'cgiosuCGIOSUa'['çğıöşüÇĞİÖŞÜâ'.indexOf(k)]).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}_${bugun()}.csv`;
 /* v: { baslik, alt, kolon, satir, son } – sayı olan hücre para sayılır */
 const excelIndir = async v => { if (!v.satir.length) throw new Hata('Listede kayıt yok.'); await indir(dosyaAdi(`${v.baslik} ${v.alt || ''}`), csvYap([v.kolon, ...v.satir]), 'text/csv'); haber('Excel dosyası hazır'); };
-function yazdirKagit(v) {
-  document.getElementById('kagitlar')?.remove(); const k = document.createElement('div'); k.id = 'kagitlar';
-  k.innerHTML = h`<h1>${v.baslik}</h1><p>${v.alt && h`${v.alt}<br>`}${ben.rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}, ${gg(bugun())}</p><table>${v.kolon && h`<thead><tr>${v.kolon.map(x => h`<th>${x}</th>`)}</tr></thead>`}<tbody>${v.satir.map(s => h`<tr>${s.map(x => h`<td class="${typeof x === 'number' && 'say'}">${typeof x === 'number' ? para(x) : x}</td>`)}</tr>`)}</tbody></table>${v.son && h`<p class="son">${v.son}</p>`}`.s;
-  document.body.append(k); document.body.classList.add('kagitta');
+const yazdirKagit = v => kagitBas(h`<h1>${v.baslik}</h1><p>${v.alt && h`${v.alt}<br>`}${ben.rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}, ${gg(bugun())}</p><table>${v.kolon && h`<thead><tr>${v.kolon.map(x => h`<th>${x}</th>`)}</tr></thead>`}<tbody>${v.satir.map(s => h`<tr>${s.map(x => h`<td class="${typeof x === 'number' && 'say'}">${typeof x === 'number' ? para(x) : x}</td>`)}</tr>`)}</tbody></table>${v.son && h`<p class="son">${v.son}</p>`}`);
+function kagitBas(icerik) {
+  document.getElementById('kagitlar')?.remove(); const k = document.createElement('div'); k.id = 'kagitlar'; k.innerHTML = cev(icerik); document.body.append(k); document.body.classList.add('kagitta');
   addEventListener('afterprint', () => { document.body.classList.remove('kagitta'); k.remove(); }, { once: true }); print();
 }
 const yazdirListe = v => { if (!v.satir.length) throw new Hata('Listede kayıt yok.'); yazdirKagit(v); };
@@ -88,7 +87,7 @@ SAYFA.sahip.kayit = async id => {
   return {
     baslik: `Kayıt ${noYaz(o.no)}`, nav: 'gecmis',
     html: h`${ust({ ad: 'Ödeme kaydı', alt: `Kayıt ${noYaz(o.no)}`, geri: o.siteId ? `#/kayitlar/${o.siteId}` : '#/gecmis', sag: yuvD('yaz', 'Yazdır', 'yazdir') })}<div class="govde dar">${o.geri && h`<div class="kart kirk"><div class="bas ykir">Geri alındı</div><div>${o.geri.sebep}</div><div class="alt">Bu para toplamda sayılmaz.</div></div>`}${satirlar(L)}
-${o.faturaId ? h`<div>${bagY('fatura', `Fatura ${o.faturaNo}`, 'Bağlı fatura', `#/fatura/${o.faturaId}`)}</div>` : !o.geri && h`<div class="minis">${miniY('Fatura ekle', `#/faturaekle/${o.siteId}/${id}`, { ic: 'arti' })}${o.faturalar.length > 0 && mini('Kayıtlı fatura bağla', 'bagla', { ic: 'fatura' })}</div>`}${gecmisListe(o.gecmis)}${!o.geri && h`<div class="dip">${dug('Geri al', 'geriAl', { c: 'bos kisa', ic: 'geri' })}</div>`}</div>`,
+${o.faturaId ? h`<div>${bagY('fatura', `Fatura ${o.faturaNo}`, 'Bağlı fatura', `#/fatura/${o.faturaId}`)}</div>` : !o.geri && h`<div class="minis">${miniY('Fatura ekle', `#/faturaekle/${o.siteId}/${id}`, { ic: 'arti' })}${o.faturalar.length > 0 && mini('Kayıtlı fatura bağla', 'bagla', { ic: 'fatura' })}</div>`}${!o.geri && o.siteId && h`<div class="minis">${miniY('Makbuz yaz', `#/makbuzyaz/makbuz/${o.siteId}/${id}`, { ic: 'yaz' })}${miniY('Vergili fatura yaz', `#/makbuzyaz/fatura/${o.siteId}/${id}`, { ic: 'yaz' })}</div>`}${gecmisListe(o.gecmis)}${!o.geri && h`<div class="dip">${dug('Geri al', 'geriAl', { c: 'bos kisa', ic: 'geri' })}</div>`}</div>`,
     eylem: {
       async geriAl() { if (await odemeGeriAl(o)) ciz(); },
       async bagla() { const f = await pencere(h`<div class="ic2"><h2>Hangi fatura?</h2><div>${o.faturalar.slice(0, 24).map(x => h`<button class="bag" data-e="s" data-id="${x.id}"><span>Fatura ${x.no}<span class="alt sol" style="font-weight:400">${gunTam(x.gun)}</span></span><span class="ok2 rak">${para(x.tutar)} TL</span></button>`)}</div>${dug('Vazgeç', 'kapat', { c: 'bos kisa' })}</div>`, { s: el => el.dataset.id }); if (!f) return; await Z.faturaBagla(id, f); haber('Fatura bağlandı'); ciz(); },
@@ -185,11 +184,11 @@ const uyelikFatura = (u, ad) => pencere(h`<div class="ic2"><h2>Fatura ${u.fatura
 const uyelikSatir = u => h`<${ham(u.faturaNo ? 'button type="button" data-e="fatura"' : 'div')} ${u.faturaNo && h`data-id="${u.id}"`} class="sat satl"><div><div class="ad">${ayYil(u.donem)}</div><div class="alt rak">${gunAy(u.gun)}, kart</div></div><span class="sag">${tutarYaz(u)}<span class="alt sol rak ${u.faturaNo ? 'yana' : 'ykir'}">${u.faturaNo ? `Fatura ${u.faturaNo}` : 'Çekilemedi'}</span></span></${ham(u.faturaNo ? 'button' : 'div')}>`;
 const uyelikDisa = (baslik, alt, l, firmali) => { const g = l.filter(u => u.durum === 'alindi'); return { baslik, alt: [alt, 'örnek kayıt'].filter(Boolean).join(', '), kolon: [...(firmali ? ['Firma', 'ID'] : []), 'Gün', 'Ne için', 'Paket', 'Tutar (TL)', 'Durum', 'Fatura no'], satir: l.map(u => [...(firmali ? [u.ad, u.firmaId] : []), gg(u.gun), `${ayYil(u.donem)} üyeliği`, u.paket, u.tutar, uyelikEt(u)[0], u.faturaNo]), son: `Alınan ${para(toplamAl(g))} TL, ${g.length} ödeme` }; };
 const paketSatir = l => l.map((p, n) => h`<div class="sat" style="padding:10px 0"><div><div class="ad" style="font-size:16px">${p.ad} paket${!n && l.length > 1 && ', şimdiki'}</div><div class="alt rak">${gunTam(p.bas)} gününden beri</div></div><span class="sag ad rak">${para(p.ucret)} TL</span></div>`);
-SAYFA.sahip.uyelik = async () => {
+SAYFA.sahip.uyelikodeme = async () => {
   const v = await Z.uyelik(), L = v.liste, g = L.filter(u => u.durum === 'alindi');
   return {
     baslik: 'Üyelik ödemelerim', nav: 'uyelik',
-    html: h`${ust({ ad: 'Üyelik ödemelerim', alt: `${ben.firmaAd}, ID ${ben.id}`, geri: '#/menu', sag: L.length > 0 && DISA })}<div class="govde dar">${L.length ? h`${koyuKart(denBeri(L[L.length - 1].donem), toplamAl(g), `${g.length} ödeme`)}<div class="sat"><h2 class="bas">Ödemeler</h2>${et('Örnek kayıt', 'gri')}</div><div class="cizgili">${L.map(uyelikSatir)}</div>` : bosluk(v.denemeBitis >= bugun() ? `Ücretsiz deneme ${gunAy(v.denemeBitis)} gününe kadar.` : 'Henüz ödeme yok.')}
+    html: h`${ust({ ad: 'Üyelik ödemelerim', alt: ben.firmaAd, geri: '#/uyelik', sag: L.length > 0 && DISA })}<div class="govde dar">${L.length ? h`${koyuKart(denBeri(L[L.length - 1].donem), toplamAl(g), `${g.length} ödeme`)}<div class="sat"><h2 class="bas">Ödemeler</h2>${et('Örnek kayıt', 'gri')}</div><div class="cizgili">${L.map(uyelikSatir)}</div>` : bosluk(v.denemeBitis >= bugun() ? `Ücretsiz deneme ${gunAy(v.denemeBitis)} gününe kadar.` : 'Henüz ödeme yok.')}
 <div><h2 class="bas">Üyelik anlaşması</h2><div class="cizgili">${paketSatir(v.gecmis.length ? v.gecmis : v.paket ? [{ ...v.paket, bas: bugun() }] : [])}</div></div></div>`,
     eylem: { ...disaEylem(() => uyelikDisa('Üyelik ödemelerim', ben.firmaAd, L)), fatura: el => { uyelikFatura(L.find(u => u.id === el.dataset.id), ben.firmaAd); } }
   };

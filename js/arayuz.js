@@ -6,7 +6,7 @@ const MENU = {
   calisan: { nav: [['bugun', 'ev', 'Bugün'], ['haftam', 'takvim', 'Haftam'], ['eksik', 'kutu', 'Eksik bildir']] },
   sahip: {
     nav: [['bugun', 'ev', 'Bugün'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacak'], ['ekip', 'ekip', 'Ekip'], ['menu', 'menu', 'Menü']],
-    yan: [['bugun', 'ev', 'Bugün'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacaklar'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['ekip', 'ekip', 'Ekip'], ['eksikler', 'kutu', 'Eksikler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'not', 'Firma profili'], ['uyelik', 'kart', 'Üyelik ödemelerim'], ['ayarlar', 'ayar', 'Ayarlar']],
+    yan: [['bugun', 'ev', 'Bugün'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacaklar'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['hesap', 'banka', 'Gelir gider'], ['makbuzlar', 'yaz', 'Makbuz ve fatura'], ['rapor', 'not', 'Aylık rapor'], ['ekip', 'ekip', 'Ekip'], ['eksikler', 'kutu', 'Eksikler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'not', 'Firma profili'], ['uyelik', 'kart', 'Üyeliğim'], ['ayarlar', 'ayar', 'Ayarlar']],
     yer: { gecmis: 'alacak' } // telefonda alttaki hangi düğme yanar
   },
   yonetim: { nav: [['firmalar', 'bina', 'Firmalar'], ['odemeler', 'para', 'Ödemeler'], ['paketler', 'kart', 'Paketler'], ['destek', 'destek', 'Destek'], ['ayarlar', 'ayar', 'Ayarlar']] }
@@ -95,10 +95,13 @@ const KABUK = (rol, ic2, sec, s) => {
 async function ciz(tazele) {
   const no = ++sira, [ad = '', ...p] = parcala();
   try {
+    if (!tazele && location.hash.startsWith('#davet=')) { degistir(`#/davet/${location.hash.slice(7)}`); return; }
     if (!tazele && location.hash.startsWith('#kapi=')) { await kapiGeldi(location.hash.slice(6)); return; }
     ben = Veri.oturumVar() ? await Veri.ben() : null;
-    const rol = ben?.rol || 'acik', S = SAYFA[rol];
+    const rol = ad === 'davet' ? 'acik' : ben?.rol || 'acik', S = SAYFA[rol];
     let f = S[ad];
+    if (rol === 'sahip' && ben.paketsiz && !['paket', 'onay', 'ayarlar', 'sifre', 'yardim'].includes(ad)) { degistir('#/paket'); return; }
+    if (ben?.bitti && rol !== 'acik' && rol !== 'yonetim' && !(rol === 'sahip' && ['uyelik', 'uyelikodeme', 'paket', 'gecmis', 'kayit'].includes(ad)) && !['ayarlar', 'sifre', 'yardim'].includes(ad)) { if (rol === 'sahip') { degistir('#/uyelik'); return; } f = async () => ({ baslik: 'Üyelik bitti', html: h`${ust({ ad: ben.firmaAd })}<div class="govde">${bosluk('Firmanın üyeliği bitti. Şirket sahibine söyle, yenileyince kaldığın yerden devam edersin.')}</div>` }); }
     if (!f) { const y = rol === 'acik' ? '#/giris' : ANA[rol]; if (location.hash !== y) { degistir(y); return; } f = S[rol === 'acik' ? 'giris' : ANA[rol].slice(2)]; }
     const s = await f(...p), say = rol === 'sahip' ? await Veri.sahip.sayilar() : rol === 'yonetim' ? { destek: await Veri.yonetim.destekSayi() } : null;
     if (no !== sira) { s.birak?.(); return; }
