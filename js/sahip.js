@@ -38,7 +38,7 @@ SAYFA.sahip.bugun = async () => {
 <div class="kutular">${ktu('c1', 'liste', 'İşler', !B.length ? 'Bugün iş yok' : kal ? `${kal} iş kaldı` : 'Hepsi bitti', '#/isler')}${ktu('c2', 'cuz', 'Alacaklarım', v.kalan > 0 ? `${para(v.kalan)} TL` : 'Alacak yok', '#/alacak')}${ktu('c3', 'ekip', 'Çalışanlarım', v.calisanSayi ? `${v.calisanSayi} kişi` : 'Henüz yok', '#/ekip')}${ktu('c4', 'grafik', 'Gelir gider', `${para(para2)} TL kaldı`, '#/hesap')}</div>${ktuEn('c5', 'hepsi', 'Diğer işler', 'Binalar, plan, makbuz, ayarlar', '#/menu')}`;
   return {
     baslik: 'Ana sayfa', nav: 'bugun', canli: true, eylem: { ekle: () => { ekleMenu(); } },
-    html: h`${hero({ ad: selam(), gun: gunUzun(bugun()), n: bit, t: B.length, sag: v.bildirim > 0 && yuv('zil', 'Haber', '#/bildirim', v.bildirim) })}<div class="govde"><div class="ikisut"><div class="govdeic">${kutular}</div><div class="govdeic bilde" style="padding-top:64px"><div class="sat"><h2 class="basb">Bugünkü işler</h2><span class="sag">${yuvD('arti', 'Ekle', 'ekle')}</span></div>${gunIci(v)}</div></div></div>`
+    html: h`${hero({ ad: selam(), gun: gunUzun(bugun()), n: bit, t: B.length, sag: v.bildirim > 0 && yuv('zil', 'Haber', '#/bildirim', v.bildirim) })}<div class="govde"><div class="ikisut"><div class="govdeic">${kutular}</div><div class="govdeic bilde"><div class="sat"><h2 class="basb">Bugünkü işler</h2><span class="sag">${yuvD('arti', 'Ekle', 'ekle')}</span></div>${gunIci(v)}</div></div></div>`
   };
 };
 
