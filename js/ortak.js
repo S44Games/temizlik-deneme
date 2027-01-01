@@ -32,6 +32,10 @@ const gunSoz = s => { const f = gunFark(s, bugun()); return f === 0 ? 'Bugün' :
 const kucukGun = s => s.replace(/^(Bugün|Dün|Yarın)/, k => k.toLocaleLowerCase('tr'));
 const haftaYaz = (p, son) => { const s = gunEkle(p, son); return donemi(p) === donemi(s) ? `${+p.slice(8)} – ${gunAy(s)}` : `${gunAy(p)} – ${gunAy(s)}`; };
 const vadeGunu = (dn, g) => { const [y, a] = dn.split('-').map(Number); return `${dn}-${iki(Math.min(g, new Date(y, a, 0).getDate()))}`; };
+const donemEkle = (dn, n) => { const [y, a] = dn.split('-').map(Number), d = new Date(y, a - 1 + n, 1, 12); return `${d.getFullYear()}-${iki(d.getMonth() + 1)}`; };
+const ayYil = dn => `${ayAdi(dn)} ${dn.slice(0, 4)}`;
+const gunTam = s => `${gunAy(s)} ${s.slice(0, 4)}`; // kayıtlarda yıl hep yazılır
+const gunYil = s => s.slice(0, 4) === bugun().slice(0, 4) ? gunAy(s) : gunTam(s);
 const sonrakiDonem = dn => { const [y, a] = dn.split('-').map(Number); return a === 12 ? `${y + 1}-01` : `${y}-${iki(a + 1)}`; };
 
 /* Saat: içeride 'SS:DD', ekranda 'SS.DD' */
@@ -47,6 +51,7 @@ const sureYaz = ms => { const d = Math.max(1, Math.round(ms / 6e4)); return d < 
 /* Türkçe ekler: 10.18'de, Ayşe'ye, Mehmet'in */
 const SAYI_EK = { 1: "'de", 2: "'de", 3: "'te", 4: "'te", 5: "'te", 6: "'da", 7: "'de", 8: "'de", 9: "'da", 10: "'da", 20: "'de", 30: "'da", 40: "'ta", 50: "'de" };
 const saatte = s => { s = s.replace(':', '.'); const [a, b] = s.split('.').map(Number), n = b || a; return s + (n === 0 ? "'da" : SAYI_EK[n % 10 || n]); };
+const denBeri = dn => { const y = +dn.slice(2, 4); return `${ayYil(dn)}${y ? SAYI_EK[y % 10 || y] || "'de" : "'de"}n beri`; }; // Ekim 2026'dan beri
 const sonUnlu = ad => (ad.toLocaleLowerCase('tr').match(/[aıoueiöü]/g) || ['e']).pop();
 const unluBiter = ad => /[aıoueiöü]$/.test(ad.toLocaleLowerCase('tr'));
 const adaEk = ad => `${ad}'${unluBiter(ad) ? 'y' : ''}${'aıou'.includes(sonUnlu(ad)) ? 'a' : 'e'}`;
@@ -63,6 +68,10 @@ const paraOku = s => {
   return Number.isFinite(n) ? yuvar(n) : 0;
 };
 
+const noYaz = n => String(n).padStart(4, '0');
+/* Excel için ; ayraçlı satır. Kişinin yazdığı = + - @ ile başlayan yazı formül sayılmasın diye başına ' konur. */
+const csvHucre = v => typeof v === 'number' ? String(yuvar(v)).replace('.', ',') : `"${String(v ?? '').replace(/^(?=\s*[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
+const csvYap = satirlar => '\uFEFF' + satirlar.map(s => s.map(csvHucre).join(';')).join('\r\n') + '\r\n';
 const listele = l => l.map((x, i) => i ? x.charAt(0).toLocaleLowerCase('tr') + x.slice(1) : x).join(', ');
 const rakam = s => String(s).replace(/\D/g, '');
 const kodYaz = k => `${k.slice(0, 3)} ${k.slice(3)}`;

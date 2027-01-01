@@ -6,9 +6,10 @@ const MENU = {
   calisan: { nav: [['bugun', 'ev', 'Bugün'], ['haftam', 'takvim', 'Haftam'], ['eksik', 'kutu', 'Eksik bildir']] },
   sahip: {
     nav: [['bugun', 'ev', 'Bugün'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacak'], ['ekip', 'ekip', 'Ekip'], ['menu', 'menu', 'Menü']],
-    yan: [['bugun', 'ev', 'Bugün'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacaklar'], ['ekip', 'ekip', 'Ekip'], ['eksikler', 'kutu', 'Eksikler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'not', 'Firma profili'], ['ayarlar', 'ayar', 'Ayarlar']]
+    yan: [['bugun', 'ev', 'Bugün'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Siteler'], ['alacak', 'para', 'Alacaklar'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['ekip', 'ekip', 'Ekip'], ['eksikler', 'kutu', 'Eksikler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'not', 'Firma profili'], ['uyelik', 'kart', 'Üyelik ödemelerim'], ['ayarlar', 'ayar', 'Ayarlar']],
+    yer: { gecmis: 'alacak' } // telefonda alttaki hangi düğme yanar
   },
-  yonetim: { nav: [['firmalar', 'bina', 'Firmalar'], ['paketler', 'kart', 'Paketler'], ['destek', 'destek', 'Destek'], ['ayarlar', 'ayar', 'Ayarlar']] }
+  yonetim: { nav: [['firmalar', 'bina', 'Firmalar'], ['odemeler', 'para', 'Ödemeler'], ['paketler', 'kart', 'Paketler'], ['destek', 'destek', 'Destek'], ['ayarlar', 'ayar', 'Ayarlar']] }
 };
 MENU.yonetim.yan = MENU.yonetim.nav;
 
@@ -30,7 +31,7 @@ const dugY = (ad, yol, o = {}) => h`<a class="dug ${o.c || ''}" href="${yol}">${
 const mini = (ad, e, o = {}) => h`<button type="button" class="mini ${o.c || ''}" data-e="${e}" ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 17)}${ad}</button>`;
 const miniY = (ad, yol, o = {}) => h`<a class="mini ${o.c || ''}" href="${yol}" ${o.dis && ham('target="_blank" rel="noopener noreferrer"')}>${o.ic && ic(o.ic, 17)}${ad}</a>`;
 let alanNo = 0;
-const alan = (etiket, ad, deger = '', o = {}) => { const n = `a${++alanNo}`; return h`<div><label class="etk" for="${n}">${etiket}</label>${o.cok ? h`<textarea class="alan" id="${n}" name="${ad}" maxlength="${o.en || 500}" placeholder="${o.ip || ''}">${deger}</textarea>` : h`<input class="alan ${o.c || ''}" id="${n}" name="${ad}" type="${o.tur || 'text'}" value="${deger}" maxlength="${o.en || 120}" placeholder="${o.ip || ''}" ${o.mod && h`inputmode="${o.mod}"`} autocomplete="${o.oto || 'off'}" ${o.ham && ham('autocapitalize="none" spellcheck="false"')}>`}</div>`; };
+const alan = (etiket, ad, deger = '', o = {}) => { const n = `a${++alanNo}`; return h`<div><label class="etk" for="${n}">${etiket}</label>${o.cok ? h`<textarea class="alan" id="${n}" name="${ad}" maxlength="${o.en || 500}" placeholder="${o.ip || ''}">${deger}</textarea>` : h`<input class="alan ${o.c || ''}" id="${n}" name="${ad}" type="${o.tur || 'text'}" value="${deger}" maxlength="${o.en || 120}" placeholder="${o.ip || ''}" ${o.mod && h`inputmode="${o.mod}"`} autocomplete="${o.oto || 'off'}" ${o.max && h`max="${o.max}"`} ${o.ham && ham('autocapitalize="none" spellcheck="false"')}>`}</div>`; };
 const secim = (etiket, ad, liste, deger, o = {}) => { const n = `a${++alanNo}`; return h`<div>${etiket && h`<label class="etk" for="${n}">${etiket}</label>`}<select class="alan" id="${n}" name="${ad}" ${!etiket && h`aria-label="${o.ad || ad}"`} ${o.d && h`data-d="${o.d}"`}>${o.bos && h`<option value="">${o.bos}</option>`}${liste.map(([v, a]) => h`<option value="${v}" ${String(v) === String(deger) && ham('selected')}>${a}</option>`)}</select></div>`; };
 const SAATLER = Array.from({ length: 96 }, (_, i) => dkYaz(i * 15));
 const saatSec = (etiket, ad, deger, o) => secim(etiket, ad, [...new Set([...SAATLER, deger])].sort().map(s => [s, saatY(s)]), deger, o);
@@ -89,7 +90,7 @@ const kodPenceresi = ({ id, kod, ad }, tel, kim) => {
 /* ---------- çizim ---------- */
 const KABUK = (rol, ic2, sec, s) => {
   const m = MENU[rol], no = { bildirim: s?.bildirim, eksikler: s?.eksik, destek: s?.destek };
-  return h`<div class="uyg ${rol} ${sec && 'navli'}">${m.yan && h`<nav class="yan" aria-label="Sayfalar"><div class="mar">${rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}</div>${m.yan.map(([y, i, a]) => h`<a href="#/${y}" class="${sec === y && 'sec'}" ${sec === y && ham('aria-current="page"')}>${ic(i)}${a}${no[y] ? h`<span class="say">${no[y]}</span>` : ''}</a>`)}</nav>`}<main class="ana">${ic2}</main>${sec && h`<nav class="nav" aria-label="Sayfalar">${m.nav.map(([y, i, a]) => { const b = sec === y || (y === 'menu' && !m.nav.some(n => n[0] === sec)); return h`<a href="#/${y}" class="${b && 'sec'}" ${b && ham('aria-current="page"')}>${ic(i, 25)}${a}</a>`; })}</nav>`}</div>`;
+  return h`<div class="uyg ${rol} ${sec && 'navli'}">${m.yan && h`<nav class="yan" aria-label="Sayfalar"><div class="mar">${rol === 'yonetim' ? 'Yönetim' : ben.firmaAd}</div>${m.yan.map(([y, i, a]) => h`<a href="#/${y}" class="${sec === y && 'sec'}" ${sec === y && ham('aria-current="page"')}>${ic(i)}${a}${no[y] ? h`<span class="say">${no[y]}</span>` : ''}</a>`)}</nav>`}<main class="ana">${ic2}</main>${sec && h`<nav class="nav" aria-label="Sayfalar">${m.nav.map(([y, i, a]) => { const se = m.yer?.[sec] || sec, b = se === y || (y === 'menu' && !m.nav.some(n => n[0] === se)); return h`<a href="#/${y}" class="${b && 'sec'}" ${b && ham('aria-current="page"')}>${ic(i, 25)}${a}</a>`; })}</nav>`}</div>`;
 };
 async function ciz(tazele) {
   const no = ++sira, [ad = '', ...p] = parcala();
@@ -136,5 +137,6 @@ document.addEventListener('click', async o => {
 });
 document.addEventListener('submit', o => { o.preventDefault(); if (o.target.dataset.g) calistir(o.target.dataset.g, o, o.target); });
 document.addEventListener('change', o => { const el = o.target.closest('select[data-d],input[data-d]'); if (el) calistir(el.dataset.d, o, el); });
+document.addEventListener('input', o => { const el = o.target.closest('input[data-i]'), f = el && simdiki?.eylem?.[el.dataset.i]; if (f) f(el); }); // arama kutusu, yazdıkça
 /* iş listesi sayfasında kutuya basınca sayfa yeniden çizilmeden işaretlenir */
 addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); ciz(); });

@@ -8,8 +8,38 @@ const DENEME_GIRIS = [
   { id: '1042', ad: 'Örnek Temizlik', alt: 'Şirket sahibi', sifre: 'sahip1234' },
   { id: '1000', ad: 'Yönetim', alt: 'Firmaları açan', sifre: 'yonetim1234' }];
 
+/* GEÇMİŞ KAYITLAR (uydurma): ilk aydan bugüne ödemeler, anlaşmalar, faturalar, IBAN ve üyelik ödemeleri.
+   Yeni kurulumda da eski sürümden geçişte de kullanılır. B: örneğin kurulduğu gün. */
+function ornekGecmis(B) {
+  const F = '1042', KIM = 'Örnek Temizlik', dn = donemi(B), g0 = haftaGun(B), basi = k => `${donemEkle(dn, -k)}-01`;
+  const t = (gun, saat) => { const d = gunOku(gun); d.setHours(0, dkOku(saat), 0, 0); return d.getTime(); };
+  const V = { alacaklar: [], tahsilatlar: [], anlasmalar: [], faturalar: [], belgeler: [], ibanlar: [], uyelik: [], firmalar: {} };
+  const odeme = (id, a, tutar, yol, gun, saat, ek) => { const an = t(gun, saat), o = { id, firmaId: F, alacakId: a.id, tutar, yol, an, gun, kaydeden: KIM, faturaId: '', geri: null, gecmis: [{ an, kim: KIM, ne: 'Kaydedildi' }], ...ek }; V.tahsilatlar.push(o); return o; };
+  const fatura = (siteId, donem, gun, tutar, odemeler) => { const f = { id: `ft-${siteId}-${donem}`, firmaId: F, siteId, no: '', gun, tutar, belgeId: 'bl-ornek-fatura', an: t(gun, '17:30'), kim: KIM, iptal: null }; V.faturalar.push(f); odemeler.forEach(o => { o.faturaId = f.id; o.gecmis.push({ an: f.an, kim: KIM, ne: 'Fatura bağlandı' }); }); return f; };
+  V.belgeler.push({ id: 'bl-ornek-fatura', firmaId: F, cizim: 'fatura', ad: 'Örnek fatura', an: t(basi(3), '09:00') });
+  for (const [siteId, fark, gunler, ilk, yol, eski, yeni] of [['gunes', -2, [0, 3], 3, 'havale', 12000, 12000], ['yildiz', 1, [0, 2, 4], 3, 'havale', 17000, 18500], ['cinar', -3, [0, 3], 3, 'havale', 3000, 3000], ['lale', 6, [0, 1, 5], 2, 'elden', 2500, 2500], ['papatya', -1, [0, 1, 4], 3, 'elden', 9000, 9000]]) {
+    const gun = +gunEkle(B, fark).slice(8), anlasma = (n, bas, aylik, kagit) => { const id = `an-${siteId}-${n}`; V.anlasmalar.push({ id, firmaId: F, siteId, bas, gunler: gunler.map(x => (g0 + x) % 7).sort(), aylik, odemeGunu: gun, durum: 'gecerli', an: t(bas, '09:30'), kim: KIM, belgeler: kagit.map((_, i) => `bl-${id}-${i + 1}`) }); kagit.forEach((ad, i) => V.belgeler.push({ id: `bl-${id}-${i + 1}`, firmaId: F, cizim: 'kagit', ad, an: t(bas, '09:30') })); };
+    anlasma(1, basi(ilk), eski, siteId === 'lale' ? [] : ['1. sayfa', '2. sayfa']); if (yeni !== eski) anlasma(2, basi(1), yeni, ['1. sayfa']);
+    for (let k = ilk; k > 0; k--) {
+      const donem = donemEkle(dn, -k), vade = vadeGunu(donem, gun), tutar = k > 1 ? eski : yeni, a = { id: `ay-${siteId}-${donem}`, firmaId: F, siteId, donem, tur: 'aylik', ad: '', tutar, vade, isId: '' }, id = `t-${a.id}`; V.alacaklar.push(a);
+      if (siteId === 'yildiz' && k === 2) fatura(siteId, donem, vade, tutar, [odeme(id, a, 10000, yol, vade, '11:10'), odeme(id + '-2', a, tutar - 10000, 'elden', gunEkle(vade, +vade.slice(8) < 24 ? 4 : 0), '15:40')]);
+      else { if (siteId === 'papatya' && k === 1) { const y = odeme(id + '-y', a, 900, yol, vade, '10:50'), g = { an: t(vade, '11:05'), kim: KIM, sebep: 'Tutar yanlış yazıldı' }; y.geri = g; y.gecmis.push({ an: g.an, kim: KIM, ne: 'Geri alındı', sebep: g.sebep }); } fatura(siteId, donem, vade, tutar, [odeme(id, a, tutar, yol, vade, '11:20')]); }
+    }
+  }
+  V.faturalar.push({ id: `ft-gunes-${dn}`, firmaId: F, siteId: 'gunes', no: '', gun: B, tutar: 12000, belgeId: 'bl-ornek-fatura', an: t(B, '00:01'), kim: KIM, iptal: null });
+  V.faturalar.sort((a, b) => a.an - b.an || a.id.localeCompare(b.id)).forEach((f, i) => { f.no = noYaz(i + 1); });
+  V.ibanlar.push({ id: 'ib-1', firmaId: F, iban: 'TR11 1111 1111 1111 1111 1111 11', an: t(basi(3), '09:10'), kim: KIM }, { id: 'ib-2', firmaId: F, iban: 'TR00 0000 0000 0000 0000 0000 00', an: t(basi(1), '10:00'), kim: KIM });
+  // firmaların yönetime ödediği üyelik: [firma, ayın günü, kaç ay önce başladı, kaç ay önce bitti, ücret, paket]
+  let no = 0; const U = [['1042', 1, 3, 0, 600, 'Orta'], ['1043', 3, 2, 0, 300, 'Küçük'], ['1044', 2, 2, 0, 1000, 'Büyük'], ['1045', 2, 2, 0, 300, 'Küçük'], ['1046', 2, 1, 1, 600, 'Orta']];
+  for (let k = 3; k >= 0; k--) for (const [firmaId, g, ilk, son, tutar, paket] of U.slice().sort((a, b) => a[1] - b[1])) if (k <= ilk && k >= son) { const donem = donemEkle(dn, -k), red = firmaId === '1045' && !k; V.uyelik.push({ id: `uy-${firmaId}-${donem}`, firmaId, donem, gun: k ? vadeGunu(donem, g) : `${donem}-${iki(Math.min(g, +B.slice(8)))}`, tutar, paket, yol: 'kart', durum: red ? 'cekilemedi' : 'alindi', faturaNo: red ? '' : noYaz(++no) }); }
+  for (const [id, g, ilk, , ucret, paket] of U) V.firmalar[id] = { bas: vadeGunu(donemEkle(dn, -ilk), g), ucret, paket };
+  return V;
+}
+/* Kayıt noları: firma içinde, eskiden yeniye sıralı */
+const numarala = (T, son = 0) => { for (const x of T.filter(x => !x.no).sort((a, b) => a.an - b.an || a.id.localeCompare(b.id))) x.no = ++son; return son; };
+
 async function ornekVeri(ozetle) {
-  const V = { ayar: [], firmalar: [], paketler: [], kullanicilar: [], siteler: [], isler: [], fotolar: [], alacaklar: [], tahsilatlar: [], eksikler: [], bildirimler: [], destek: [] };
+  const V = { ...Object.fromEntries(['anlasmalar', 'faturalar', 'belgeler', 'ibanlar', 'uyelik'].map(x => [x, []])), ayar: [], firmalar: [], paketler: [], kullanicilar: [], siteler: [], isler: [], fotolar: [], alacaklar: [], tahsilatlar: [], eksikler: [], bildirimler: [], destek: [] };
   const B = bugun(), simdi = Date.now(), dk = simdiDk(), F = '1042', TEL = '0500 000 00 00';
   const gunOnce = (g, s) => { const d = gunOku(gunEkle(B, -g)); d.setHours(0, dkOku(s), 0, 0); return d.getTime(); };
   // bugünün saatleri "şimdi"ye göre; gece yarısına yakınsa sıkıştırılır ki gün taşmasın
@@ -19,9 +49,9 @@ async function ornekVeri(ozetle) {
   const saat5 = n => { const t = fark(n); return dkYaz(Math.abs(n) * (n < 0 ? g0 : g1) < 6 ? t : Math.round(t / 5) * 5); };
 
   V.paketler.push({ id: 'kucuk', ad: 'Küçük', ucret: 300, site: 10, calisan: 3, sira: 1 }, { id: 'orta', ad: 'Orta', ucret: 600, site: 30, calisan: 10, sira: 2 }, { id: 'buyuk', ad: 'Büyük', ucret: 1000, site: 0, calisan: 0, sira: 3 });
-  V.ayar.push({ id: 'genel', denemeGun: 14 }, { id: 'ornek', gun: B, degisti: false });
+  V.ayar.push({ id: 'genel', denemeGun: 14 }, { id: 'ornek', gun: B, degisti: false }, { id: 'sema', surum: 2 });
 
-  const firma = (id, ad, paketId, ac, ek = {}) => V.firmalar.push({ id, ad, paketId, durum: 'acik', acilis: simdi - ac * 864e5, denemeBitis: null, unvan: ad, telefon: TEL, vergiDairesi: '', vergiNo: '', iban: '', logo: '', bildirimAyar: { geciken: true, biten: true, eksik: true, odeme: true, aksam: false }, sonCalisan: 0, ...ek });
+  const firma = (id, ad, paketId, ac, ek = {}) => V.firmalar.push({ id, ad, paketId, durum: 'acik', acilis: simdi - ac * 864e5, denemeBitis: null, unvan: ad, telefon: TEL, vergiDairesi: '', vergiNo: '', iban: '', logo: '', bildirimAyar: { geciken: true, biten: true, eksik: true, odeme: true, aksam: false }, sonCalisan: 0, sonKayit: 0, paketGecmis: [], ...ek });
   firma('1042', 'Örnek Temizlik', 'orta', 90, { vergiDairesi: 'Örnek', vergiNo: '000 000 0000', iban: 'TR00 0000 0000 0000 0000 0000 00', sonCalisan: 2 });
   firma('1043', 'Parlak Ev', 'kucuk', 70, { sonCalisan: 2 }); firma('1044', 'Mavi Tesis', 'buyuk', 60, { sonCalisan: 14 });
   firma('1045', 'Ada Temizlik', 'kucuk', 40, { sonCalisan: 1 }); firma('1046', 'Yeni Gün', 'orta', 30, { durum: 'kapali', sonCalisan: 5 });
@@ -69,8 +99,13 @@ async function ornekVeri(ozetle) {
   eksik('e1', gunes, 'b2', gb.id, A, ['Sabun', 'Çöp poşeti'], gb.cikis, 'bekliyor'); eksik('e2', cinar, 'b1', cb.id, M, ['Paspas'], cb.cikis, 'bekliyor'); eksik('e3', papatya, 'b1', '', M, ['Cam suyu'], gunOnce(2, '14:10'), 'gonderildi');
 
   const borc = (s, tutar, vade) => { const a = { id: `ay-${s.id}-${donemi(B)}`, firmaId: F, siteId: s.id, donem: donemi(B), tur: 'aylik', ad: '', tutar, vade, isId: '' }; V.alacaklar.push(a); return a; };
-  const ode = (a, tutar, yol, g) => V.tahsilatlar.push({ id: 't-' + a.id, firmaId: F, alacakId: a.id, tutar, yol, an: gunOnce(g, '11:20') });
+  // bu ayın ödemeleri bu ayın içinde kalsın: "Alacaklar" ile "Ödeme geçmişi, Bu ay" aynı toplamı gösterir
+  const ode = (a, tutar, yol, g) => { g = Math.min(g, +B.slice(8) - 1); const t = g ? gunOnce(g, '11:20') : an(-170); V.tahsilatlar.push({ id: 't-' + a.id, firmaId: F, alacakId: a.id, tutar, yol, an: t, gun: anGun(t), kaydeden: 'Örnek Temizlik', faturaId: '', geri: null, gecmis: [{ an: t, kim: 'Örnek Temizlik', ne: 'Kaydedildi' }] }); };
   ode(borc(gunes, 12000, gunEkle(B, -2)), 12000, 'havale', 2); ode(borc(yildiz, 18500, gunEkle(B, 1)), 10000, 'havale', 1); borc(cinar, 3000, gunEkle(B, -3)); borc(lale, 2500, gunEkle(B, 6)); ode(borc(papatya, 9000, gunEkle(B, -1)), 9000, 'elden', 1);
+
+  const ge = ornekGecmis(B); for (const d of ['alacaklar', 'tahsilatlar', 'anlasmalar', 'faturalar', 'belgeler', 'ibanlar', 'uyelik']) V[d].push(...ge[d]);
+  const go = V.tahsilatlar.find(x => x.id === `t-ay-gunes-${donemi(B)}`); go.faturaId = `ft-gunes-${donemi(B)}`; go.gecmis.push({ an: go.an, kim: 'Örnek Temizlik', ne: 'Fatura bağlandı' });
+  for (const f of V.firmalar) { const u = ge.firmalar[f.id]; f.acilis = new Date(`${u.bas}T09:00`).getTime(); f.paketGecmis = [{ ad: u.paket, ucret: u.ucret, bas: u.bas }]; f.sonKayit = numarala(V.tahsilatlar.filter(x => x.firmaId === f.id)); }
 
   const bild = (id, tur, baslik, alt, t, yol) => V.bildirimler.push({ id, firmaId: F, aliciId: F, tur, baslik, alt, an: t, goruldu: false, yol });
   bild('b-biten-' + gb.id, 'biten', 'Güneş Sitesi, B Blok bitti', 'Ayşe, onayını bekliyor', gb.cikis, `#/is/${gb.id}`); bild('b-biten-' + cb.id, 'biten', 'Çınar Apartmanı bitti', 'Mehmet, onayını bekliyor', cb.cikis, `#/is/${cb.id}`);

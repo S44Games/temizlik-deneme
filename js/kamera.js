@@ -8,7 +8,7 @@ const Kamera = (() => {
     const x = c.getContext('2d'); if (tur === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(kaynak, 0, 0, c.width, c.height); return c.toDataURL(tur, .8);
   }
   async function dosyadan(dosya, en, tur) { const u = URL.createObjectURL(dosya); try { const r = new Image(); r.src = u; await r.decode(); return kucult(r, r.naturalWidth, r.naturalHeight, en, tur); } catch { throw new Hata('Bu resim açılamadı.'); } finally { URL.revokeObjectURL(u); } }
-  const dosyaSec = kamera => new Promise(coz => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (kamera) i.setAttribute('capture', 'environment'); i.hidden = true; document.body.append(i); i.onchange = () => { coz(i.files[0] || null); i.remove(); }; i.oncancel = () => { coz(null); i.remove(); }; i.click(); });
+  const dosyaSec = (kamera, tur = 'image/*') => new Promise(coz => { const i = document.createElement('input'); i.type = 'file'; i.accept = tur; if (kamera) i.setAttribute('capture', 'environment'); i.hidden = true; document.body.append(i); i.onchange = () => { coz(i.files[0] || null); i.remove(); }; i.oncancel = () => { coz(null); i.remove(); }; i.click(); });
 
   /* cek({ istek, etiketler }) → { veri, etiket } ya da null */
   async function cek({ istek, etiketler, secili }) {

@@ -4,7 +4,7 @@
    Sunucu gibi davranır: her çağrıda kimin girdiğine bakar, kayıtları onun firmasına ve rolüne göre süzer,
    çalışana para bilgisi ve başka çalışanın işini hiç vermez. Hata() mesajı kullanıcıya gösterilir. */
 const Veri = (() => {
-  const AD = 'temizlik-deneme', KIRACI = ['kullanicilar', 'siteler', 'isler', 'fotolar', 'alacaklar', 'tahsilatlar', 'eksikler', 'bildirimler', 'destek'];
+  const AD = 'temizlik-deneme', KIRACI = ['kullanicilar', 'siteler', 'isler', 'fotolar', 'alacaklar', 'tahsilatlar', 'eksikler', 'bildirimler', 'destek', 'anlasmalar', 'faturalar', 'belgeler', 'ibanlar', 'uyelik'];
   const DEPO = ['ayar', 'firmalar', 'paketler', 'oturumlar', ...KIRACI];
   const GEC_DK = 15; // bu kadar dakika geçince "gecikti"
 
@@ -13,26 +13,35 @@ const Veri = (() => {
   const soz = r => new Promise((c, k) => { r.onsuccess = () => c(r.result); r.onerror = () => k(r.error); });
   function ac() {
     return vt ||= new Promise((c, k) => {
-      const r = indexedDB.open(AD, 1);
-      r.onupgradeneeded = () => { for (const d of DEPO) { const s = r.result.createObjectStore(d, { keyPath: 'id' }); if (KIRACI.includes(d)) s.createIndex('firma', 'firmaId'); if (d === 'isler') s.createIndex('tarih', ['firmaId', 'tarih']); if (d === 'fotolar') s.createIndex('is', 'isId'); } };
+      const r = indexedDB.open(AD, 2); // 1 → 2: kayıt bölümü; eski depolar ve içindekiler yerinde kalır
+      r.onupgradeneeded = () => { for (const d of DEPO) if (!r.result.objectStoreNames.contains(d)) { const s = r.result.createObjectStore(d, { keyPath: 'id' }); if (KIRACI.includes(d)) s.createIndex('firma', 'firmaId'); if (d === 'isler') s.createIndex('tarih', ['firmaId', 'tarih']); if (d === 'fotolar') s.createIndex('is', 'isId'); } };
       r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); vt = null; }; c(r.result); };
       r.onerror = () => k(r.error);
     }).catch(e => { vt = null; throw e; });
   }
-  async function islem(depolar, kip, f) {
+  /* KESİN KURAL: bu depolardan hiçbir rol hiçbir kaydı silemez. Yanlış kayıt işaretlenir, değişen belgenin eskisi durur.
+     Tek istisna giriş ekranındaki "Deneme verisini sıfırla". */
+  const KALICI = ['firmalar', 'siteler', 'kullanicilar', 'alacaklar', 'tahsilatlar', 'anlasmalar', 'faturalar', 'belgeler', 'ibanlar', 'uyelik'];
+  async function islem(depolar, kip, f, kur) {
+    const isaretle = kip === 'readwrite' && !kur && depolar.some(d => KALICI.includes(d)); let isaretli = false; if (isaretle && !depolar.includes('ayar')) depolar = [...depolar, 'ayar'];
     const t = (await ac()).transaction(depolar, kip), s = d => t.objectStore(d);
     const bitti = new Promise((c, k) => { t.oncomplete = c; t.onabort = () => k(t.error?.name === 'QuotaExceededError' ? new Hata('Cihazda yer kalmadı. Biraz yer aç, tekrar dene.') : t.error || new Error('Kayıt tamamlanmadı')); });
     bitti.catch(() => { });
     const a = {
       al: (d, id) => soz(s(d).get(id)), hepsi: d => soz(s(d).getAll()), firma: (d, f2) => soz(s(d).index('firma').getAll(f2)),
-      koy: (d, v) => soz(s(d).put(v)), sil: (d, id) => soz(s(d).delete(id)), bosalt: d => soz(s(d).clear()),
+      async koy(d, v) {
+        // kişinin yazdığı kayıtla aynı işlemde işaretlenir: uygulama o an kapansa bile ertesi gün örnek veri bunun üstüne kurulmaz
+        if (isaretle && !isaretli && KALICI.includes(d) && d !== 'firmalar' && d !== 'kullanicilar' && !(d === 'alacaklar' && v.tur !== 'elle' && !v.gecmis)) { isaretli = true; const o = await soz(s('ayar').get('ornek')); if (o && !o.degisti) await soz(s('ayar').put({ ...o, degisti: true })); }
+        return soz(s(d).put(v));
+      },
+      sil: (d, id) => { if (KALICI.includes(d)) throw new Hata('Bu kayıt silinemez.'); return soz(s(d).delete(id)); }, bosalt: d => { if (!kur) throw new Hata('Kayıtlar silinemez.'); return soz(s(d).clear()); },
       tarih: (f2, a1, a2) => soz(s('isler').index('tarih').getAll(IDBKeyRange.bound([f2, a1], [f2, a2]))), foto: id => soz(s('fotolar').index('is').getAll(id)),
       async yoksa(d, v) { if (await a.al(d, v.id)) return false; await a.koy(d, v); return true; }
     };
     let r; try { r = await f(a); } catch (e) { try { t.abort(); } catch { /* bitmiş */ } throw e; }
     await bitti; return r;
   }
-  const oku = (depolar, f) => islem(depolar, 'readonly', f), yaz = (depolar, f) => islem(depolar, 'readwrite', f);
+  const oku = (depolar, f) => islem(depolar, 'readonly', f), yaz = (depolar, f, kur) => islem(depolar, 'readwrite', f, kur); // kur: örnek veriyi kuran ya da geçiren işlem
 
   /* ---------- haberleşme (aynı cihazdaki öbür sekmeler) ---------- */
   const kanal = 'BroadcastChannel' in self ? new BroadcastChannel('temizlik-deneme') : null;
@@ -99,6 +108,20 @@ const Veri = (() => {
   const sirala = l => l.sort((a, b) => a.tarih.localeCompare(b.tarih) || a.saat.localeCompare(b.saat) || a.id.localeCompare(b.id));
   const gorunen = i => i.durum !== 'iptal';
 
+  const gecerliler = T => T.filter(t => !t.geri);
+  const borcAd = a => !a ? 'Ödeme' : a.tur === 'aylik' ? `${ayAdi(a.donem)} temizliği` : a.ad;
+  const odemeGor = (t, A, S, Ft) => { const a = A.get(t.alacakId), s = S.get(a?.siteId); return { id: t.id, no: t.no, alacakId: t.alacakId, siteId: a?.siteId || '', siteAd: s?.ad || 'Silinmiş yer', baslik: borcAd(a), donem: a?.donem || donemi(t.gun), tutar: t.tutar, kismi: !!a && t.tutar < a.tutar, gun: t.gun, yol: t.yol, an: t.an, kaydeden: t.kaydeden, faturaId: t.faturaId, faturaNo: Ft.get(t.faturaId)?.no || '', geri: t.geri }; };
+  const odemeSira = l => l.sort((x, y) => y.gun.localeCompare(x.gun) || y.no - x.no);
+  /* anlaşma sürümleri: yeniden eskiye; her birinin bitişi sonrakinin başlangıcı */
+  const surumler = (l, siteId) => { const s = l.filter(x => x.siteId === siteId && x.durum === 'gecerli').sort((x, y) => x.bas.localeCompare(y.bas) || x.an - y.an); return s.map((x, n) => ({ ...x, son: s[n + 1]?.bas || '' })).reverse(); };
+  const planGunleri = s => [...new Set(s.plan.map(p => p.gun))].sort();
+  const belgeUygun = v => { if (/^data:application\/pdf;base64,JVBERi[A-Za-z0-9+/=]+$/.test(v)) { if (v.length > 84e5) throw new Hata('PDF çok büyük. 6 MB’tan küçük olsun.'); return v; } return fotoUygun(v); };
+  const satir = (kim, ne, sebep) => ({ an: Date.now(), kim, ne, ...(sebep ? { sebep } : {}) });
+  /* site değerleri değiştiyse yeni sürüm yazar, eskisine dokunmaz */
+  async function surumYaz(a, F, s, kim, bas = bugun()) { const e = surumler(await a.firma('anlasmalar', F), s.id)[0], gunler = planGunleri(s); if (e && e.aylik === s.aylik && e.odemeGunu === s.odemeGunu && e.gunler.join() === gunler.join()) return false; await a.koy('anlasmalar', { id: 'an-' + jeton(), firmaId: F, siteId: s.id, bas: e && e.bas > bas ? e.bas : bas, gunler, aylik: s.aylik, odemeGunu: s.odemeGunu, durum: 'gecerli', an: Date.now(), kim, belgeler: [] }); return true; }
+  /* bu ayın borcu, üstüne ödeme yazılmadıysa yeni ücrete uyar */
+  async function buAyBorc(a, F, s, gunDegisti, kim) { const dn = donemi(bugun()), b = await a.al('alacaklar', `ay-${s.id}-${dn}`); if (!b || !(s.aylik > 0) || (b.tutar === s.aylik && !gunDegisti)) return true; if (gecerliler(await a.firma('tahsilatlar', F)).some(t => t.alacakId === b.id)) return b.tutar === s.aylik; (b.gecmis ||= []).push({ ...satir(kim, 'Değişti'), tutar: b.tutar, vade: b.vade }); b.tutar = s.aylik; if (gunDegisti) b.vade = vadeGunu(dn, s.odemeGunu); await a.koy('alacaklar', b); return true; }
+
   /* ---------- plan ve günlük denetim (sunucuda zamanlayıcının yapacağı iş) ---------- */
   const planHazir = new Set();
   const yeniIs = (F, s, blokId, tarih, saat, calisanId, ek) => ({ id: `v-${s.id}-${blokId}-${tarih}`, firmaId: F, siteId: s.id, blokId, tarih, saat, calisanId, durum: 'bekliyor', kaynak: 'plan', yapilacak: s.isler.map(x => ({ ad: IS_UZUN[x] || x, tamam: 0 })), giris: 0, cikis: 0, fotoIstek: null, eksikler: [], not: '', onay: '', tekrarNot: '', ekAd: '', ucret: 0, alacakta: false, yeni: false, ...ek });
@@ -114,7 +137,13 @@ const Veri = (() => {
     if (yeni.length) await yaz(['isler'], async a => { for (const v of yeni) await a.yoksa('isler', v); });
     planHazir.add(an);
   }
+  /* günü gelen anlaşma değişikliğini siteye işler */
+  async function anlasmaIsle(F) {
+    const B = bugun(); if (!(await oku(['anlasmalar'], a => a.firma('anlasmalar', F))).some(x => x.durum === 'bekliyor' && x.bas <= B)) return;
+    await yaz(['anlasmalar', 'siteler'], async a => { for (const x of (await a.firma('anlasmalar', F)).filter(y => y.durum === 'bekliyor' && y.bas <= B)) { const s = await a.al('siteler', x.siteId); x.durum = 'gecerli'; x.gunler = planGunleri(s); s.aylik = x.aylik; s.odemeGunu = x.odemeGunu; await a.koy('anlasmalar', x); await a.koy('siteler', s); } }); haber();
+  }
   async function denetle(F) {
+    await anlasmaIsle(F);
     await planla(F, gunEkle(bugun(), 14));
     const B = bugun(), dn = donemi(B), simdi = Date.now();
     const [f, S, I, A, T, K] = await oku(['firmalar', 'siteler', 'isler', 'alacaklar', 'tahsilatlar', 'kullanicilar'], async a => [await a.al('firmalar', F), esle(await a.firma('siteler', F)), await a.tarih(F, B, B), await a.firma('alacaklar', F), await a.firma('tahsilatlar', F), esle(await a.firma('kullanicilar', F))]);
@@ -122,7 +151,7 @@ const Veri = (() => {
     const bild = (id, tur, baslik, alt, an, yol) => yB.push({ id, firmaId: F, aliciId: F, tur, baslik, alt, an, goruldu: false, yol });
     for (const s of S.values()) if (s.durum === 'acik' && s.aylik > 0 && s.ilkDonem <= dn) { const id = `ay-${s.id}-${dn}`; if (!ids.has(id)) yA.push({ id, firmaId: F, siteId: s.id, donem: dn, tur: 'aylik', ad: '', tutar: s.aylik, vade: vadeGunu(dn, s.odemeGunu), isId: '' }); }
     if (d.geciken) for (const i of I) if (gecMi(i)) { const g = gorunum(i, S, K); bild(`b-gec-${i.id}-${i.saat}-${i.calisanId}`, 'geciken', `${g.ad} gecikti`, `${g.calisanAd} ${saatte(i.saat)} gelmeliydi`, new Date(`${B}T${i.saat}`).getTime() + GEC_DK * 6e4, `#/is/${i.id}`); }
-    if (d.odeme) for (const a of [...A, ...yA]) if (a.vade <= B) { const kalan = yuvar(a.tutar - T.filter(t => t.alacakId === a.id).reduce((x, t) => x + t.tutar, 0)), ge = gunFark(B, a.vade); if (kalan > 0) bild(`b-ode-${a.id}-${ge ? 'gec' : 'gun'}`, 'odeme', `${kisalt(S.get(a.siteId)?.ad || '')} ${ge ? 'ödemesi gecikti' : 'ödeme günü bugün'}`, `${ge ? `${ge} gün oldu, ` : ''}${para(kalan)} TL`, Math.min(simdi, new Date(`${B}T09:00`).getTime()), `#/odeme/${a.id}`); }
+    if (d.odeme) for (const a of [...A, ...yA]) if (a.vade <= B && !a.iptal) { const kalan = yuvar(a.tutar - gecerliler(T).filter(t => t.alacakId === a.id).reduce((x, t) => x + t.tutar, 0)), ge = gunFark(B, a.vade); if (kalan > 0) bild(`b-ode-${a.id}-${ge ? 'gec' : 'gun'}`, 'odeme', `${kisalt(S.get(a.siteId)?.ad || '')} ${ge ? 'ödemesi gecikti' : 'ödeme günü bugün'}`, `${ge ? `${ge} gün oldu, ` : ''}${para(kalan)} TL`, Math.min(simdi, new Date(`${B}T09:00`).getTime()), `#/odeme/${a.id}`); }
     if (d.aksam && simdiDk() >= 19 * 60) { const l = I.filter(gorunen), bi = l.filter(i => i.durum === 'bitti').length; if (l.length) bild(`b-aksam-${B}`, 'aksam', 'Bugünün özeti', `${l.length} işin ${bi} tanesi bitti`, new Date(`${B}T19:00`).getTime(), '#/bugun'); }
     if (yA.length || yB.length) await yaz(['alacaklar', 'bildirimler'], async a => { for (const x of yA) await a.yoksa('alacaklar', x); for (const x of yB) await a.yoksa('bildirimler', x); });
   }
@@ -136,16 +165,37 @@ const Veri = (() => {
   const kes = (s, n = 200) => String(s ?? '').trim().slice(0, n);
   const fotoUygun = v => { if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v)) throw new Hata('Fotoğraf alınamadı, tekrar dene.'); return v; };
 
+  /* Eski sürümün verisini geçirir: hiçbir kayıt silinmez, yalnız eksik alan ve örnek geçmiş eklenir. Tek işlemde, ya hep ya hiç. */
+  async function gecir() {
+    if ((await oku(['ayar'], a => a.al('ayar', 'sema')))?.surum >= 2) return;
+    await yaz(DEPO, async a => {
+      if ((await a.al('ayar', 'sema'))?.surum >= 2) return;
+      const ge = ornekGecmis((await a.al('ayar', 'ornek')).gun), B = bugun(), simdi = Date.now(), firmalar = await a.hepsi('firmalar');
+      if (firmalar.some(f => f.id === '1042') && await a.al('siteler', 'gunes')) for (const d of ['alacaklar', 'tahsilatlar', 'anlasmalar', 'faturalar', 'belgeler', 'ibanlar', 'uyelik']) for (const x of ge[d]) await a.yoksa(d, x);
+      for (const f of firmalar) {
+        const T = await a.firma('tahsilatlar', f.id), A = await a.firma('anlasmalar', f.id), u = ge.firmalar[f.id], p = await a.al('paketler', f.paketId);
+        for (const t of T) { t.gun ||= anGun(t.an); t.kaydeden ||= f.ad; t.faturaId ||= ''; t.geri ||= null; t.gecmis ||= [{ an: t.an, kim: f.ad, ne: 'Kaydedildi' }]; const ft = t.id.startsWith('t-ay-gunes-') && !t.faturaId && await a.al('faturalar', t.id.replace('t-ay', 'ft')); if (ft) { t.faturaId = ft.id; t.gecmis.push({ an: ft.an, kim: f.ad, ne: 'Fatura bağlandı' }); } }
+        f.sonKayit = numarala(T, Math.max(0, ...T.map(t => t.no || 0))); for (const t of T) await a.koy('tahsilatlar', t);
+        for (const s of await a.firma('siteler', f.id)) if (s.aylik > 0 || s.plan.length) await surumYaz(a, f.id, s, f.ad, A.some(x => x.siteId === s.id) ? B : anGun(s.acilis || simdi));
+        const son = (await a.firma('ibanlar', f.id)).sort((x, y) => y.an - x.an)[0]; if ((son?.iban || '') !== (f.iban || '')) await a.koy('ibanlar', { id: 'ib-' + jeton(), firmaId: f.id, iban: f.iban || '', an: simdi, kim: f.ad });
+        if (u) f.acilis = Math.min(f.acilis, new Date(`${u.bas}T09:00`).getTime()); f.paketGecmis = u ? [{ ad: u.paket, ucret: u.ucret, bas: u.bas }] : []; paketIsle(f, p); await a.koy('firmalar', f);
+      }
+      await a.koy('ayar', { id: 'sema', surum: 2 });
+    }, true);
+  }
+  /* üyelik anlaşması: paket ya da ücret değişince yeni satır, eskisi kalır */
+  const paketIsle = (f, p) => { const l = f.paketGecmis ||= [], e = l[l.length - 1]; if (p && (!e || e.ad !== p.ad || e.ucret !== p.ucret)) l.push({ ad: p.ad, ucret: p.ucret, bas: l.length ? bugun() : anGun(f.acilis) }); };
+
   /* ---------- herkes ---------- */
   const herkes = {
     dinle(f) { dinleyen = f; },
     async baslat() {
       oturum = dep(0).getItem('oturum') || dep(1).getItem('oturum');
       const o = await oku(['ayar'], a => a.al('ayar', 'ornek'));
-      if (!o || (!o.degisti && o.gun !== bugun())) await herkes.sifirla(true);
+      if (!o || (!o.degisti && o.gun !== bugun())) await herkes.sifirla(true); else await gecir();
     },
     async denemeDurumu() { const o = await oku(['ayar'], a => a.al('ayar', 'ornek')); return { eski: !!o && o.gun !== bugun(), gun: o?.gun }; },
-    async sifirla(sessiz) { const V = await ornekVeri(ozetle); await yaz(DEPO, async a => { for (const d of DEPO) { await a.bosalt(d); for (const x of V[d] || []) await a.koy(d, x); } }); oturum = null; dep(0).removeItem('oturum'); dep(1).removeItem('oturum'); if (!sessiz) haber(); },
+    async sifirla(sessiz) { const V = await ornekVeri(ozetle); await yaz(DEPO, async a => { for (const d of DEPO) { await a.bosalt(d); for (const x of V[d] || []) await a.koy(d, x); } }, true); oturum = null; dep(0).removeItem('oturum'); dep(1).removeItem('oturum'); if (!sessiz) haber(); },
     async ben() { const { k, f } = await yetki(); return { id: k.id, rol: k.rol, ad: k.ad, bildirim: k.bildirim, firmaAd: f?.unvan || f?.ad || '', firmaTel: f?.telefon || '', logo: f?.logo || '' }; },
     oturumVar: () => !!oturum,
     async giris(id, sifre, hatirla) {
@@ -241,7 +291,7 @@ const Veri = (() => {
   };
 
   /* ---------- şirket sahibi ---------- */
-  const borcDurum = (a, T, S) => { const t = T.filter(x => x.alacakId === a.id), alinan = yuvar(t.reduce((n, x) => n + x.tutar, 0)), s = S.get(a.siteId); return { ...a, siteAd: s?.ad || '', alinan, kalan: yuvar(a.tutar - alinan), gec: gunFark(bugun(), a.vade), odemeler: t.sort((x, y) => y.an - x.an), baslik: a.tur === 'aylik' ? `${ayAdi(a.donem)} temizliği` : a.ad }; };
+  const borcDurum = (a, T, S) => { const t = T.filter(x => x.alacakId === a.id), alinan = yuvar(gecerliler(t).reduce((n, x) => n + x.tutar, 0)), s = S.get(a.siteId); return { ...a, siteAd: s?.ad || '', alinan, kalan: yuvar(a.tutar - alinan), gec: gunFark(bugun(), a.vade), odemeler: t.sort((x, y) => y.an - x.an), baslik: borcAd(a) }; };
   const calisanlar = async (a, F) => (await a.firma('kullanicilar', F)).filter(k => k.rol === 'calisan').sort((x, y) => x.acilis - y.acilis || x.id.localeCompare(y.id, 'tr', { numeric: true }));
   const yokMu = (k, t) => !!k.yok && t >= k.yok.bas && t <= k.yok.son;
   const siteGor = s => ({ id: s.id, ad: s.ad, bloklar: s.bloklar, plan: s.plan, blokDk: s.blokDk, isler: s.isler, kat: s.kat, aylik: s.aylik, odemeGunu: s.odemeGunu, durum: s.durum, bilgi: s.bilgi, calisanGorsun: s.calisanGorsun });
@@ -252,7 +302,7 @@ const Veri = (() => {
       return oku(['siteler', 'isler', 'kullanicilar', 'fotolar', 'eksikler', 'alacaklar', 'tahsilatlar', 'bildirimler'], async a => {
         const S = esle(await a.firma('siteler', F)), K = esle(await a.firma('kullanicilar', F)), hep = (await a.firma('isler', F)).filter(gorunen), I = sirala(hep.filter(bugunluk)).map(i => gorunum(i, S, K, true));
         const onay = []; for (const i of sirala(hep.filter(x => x.durum === 'bitti' && !x.onay))) onay.push({ ...gorunum(i, S, K, true), fotolar: (await a.foto(i.id)).sort((x, y) => x.an - y.an) });
-        const T = await a.firma('tahsilatlar', F), A = (await a.firma('alacaklar', F)).map(x => borcDurum(x, T, S));
+        const T = await a.firma('tahsilatlar', F), A = (await a.firma('alacaklar', F)).filter(x => !x.iptal).map(x => borcDurum(x, T, S));
         return { isler: I, onay, eksik: (await a.firma('eksikler', F)).filter(e => e.durum === 'bekliyor').length, kalan: yuvar(A.reduce((n, x) => n + Math.max(0, x.kalan), 0)), siteSayi: S.size, calisanSayi: [...K.values()].filter(k => k.rol === 'calisan').length, bildirim: (await a.firma('bildirimler', F)).filter(b => b.aliciId === F && !b.goruldu).length };
       });
     },
@@ -280,8 +330,8 @@ const Veri = (() => {
     async siteler() { const { F } = await yetki('sahip'); return oku(['siteler', 'kullanicilar'], async a => { const K = esle(await a.firma('kullanicilar', F)); return (await a.firma('siteler', F)).sort((x, y) => x.ad.localeCompare(y.ad, 'tr')).map(s => ({ ...siteGor(s), calisanAd: [...new Set(s.plan.map(p => K.get(p.calisanId)?.ad))].filter(Boolean).join(', ') })); }); },
     async site(id) { const { F } = await yetki('sahip'); return oku(['siteler'], async a => siteGor(benim(await a.al('siteler', id), F))); },
     async siteKaydet(v) {
-      const { f, F } = await yetki('sahip'); const ad = kes(v.ad, 60); if (!ad) throw new Hata('Site adını yaz.'); if (!v.bloklar.length) throw new Hata('En az bir blok olmalı.'); if (!v.isler.length) throw new Hata('En az bir iş ekle.');
-      const id = await yaz(['siteler', 'isler', 'alacaklar', 'tahsilatlar', 'kullanicilar', 'paketler', 'bildirimler'], async a => {
+      const { k: kim, f, F } = await yetki('sahip'); const ad = kes(v.ad, 60); if (!ad) throw new Hata('Site adını yaz.'); if (!v.bloklar.length) throw new Hata('En az bir blok olmalı.'); if (!v.isler.length) throw new Hata('En az bir iş ekle.');
+      const id = await yaz(['siteler', 'isler', 'alacaklar', 'tahsilatlar', 'kullanicilar', 'paketler', 'bildirimler', 'anlasmalar'], async a => {
         const hep = await a.firma('siteler', F), eski = v.id ? benim(hep.find(s => s.id === v.id), F) : null; if (!eski) await paketSinir(a, f, 'site');
         if (hep.some(s => s.id !== v.id && s.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) throw new Hata('Bu adda bir site var.');
         for (const p of v.plan) await aktifCalisan(a, F, p.calisanId).catch(() => { throw new Hata('Her gün için çalışan seç.'); });
@@ -292,7 +342,7 @@ const Veri = (() => {
         const bl = v.bloklar.map(b => { const e = eski?.bloklar.find(x => x.id === b.id); return e ? { ...e, ad: kes(b.ad, 30) } : { id: `b${++no}`, ad: kes(b.ad, 30), kod: jeton(), sayi: sayi() }; });
         s.eskiBloklar = [...(s.eskiBloklar || []), ...(eski?.bloklar.filter(b => !bl.some(x => x.id === b.id)) || [])];
         Object.assign(s, { ad, bloklar: bl, plan: v.plan.map(p => ({ gun: p.gun, saat: p.saat, calisanId: p.calisanId })).sort((x, y) => x.gun - y.gun), blokDk: v.blokDk, isler: [...new Set(v.isler.map(x => kes(x, 50)))], kat: v.kat, aylik: v.aylik, odemeGunu: v.odemeGunu });
-        await a.koy('siteler', s);
+        await a.koy('siteler', s); await surumYaz(a, F, s, kim.ad);
         if (eski) { // bekleyen işleri yeni plana uydur; başlamış ve bitmişlere dokunma
           const haberli = new Set();
           for (const i of await a.tarih(F, B, '9999-12-31')) if (i.siteId === s.id && i.durum === 'bekliyor' && i.kaynak !== 'ek') {
@@ -302,7 +352,7 @@ const Veri = (() => {
             i.yapilacak = s.isler.map(x => ({ ad: IS_UZUN[x] || x, tamam: 0 })); await a.koy('isler', i);
           }
           for (const c of haberli) await a.koy('bildirimler', { id: 'b-' + jeton(), firmaId: F, aliciId: c, tur: 'plan', baslik: 'Haftalık planın değişti', alt: ad, an: Date.now(), goruldu: false, yol: '' });
-          const b = await a.al('alacaklar', `ay-${s.id}-${dn}`); if (b && b.tutar !== s.aylik && s.aylik > 0 && !(await a.firma('tahsilatlar', F)).some(t => t.alacakId === b.id)) { b.tutar = s.aylik; await a.koy('alacaklar', b); }
+          await buAyBorc(a, F, s, eski.odemeGunu !== s.odemeGunu, kim.ad);
         }
         return s.id;
       });
@@ -312,12 +362,14 @@ const Veri = (() => {
     async siteGorsun(id, v) { const { F } = await yetki('sahip'); await yaz(['siteler'], async a => { const s = benim(await a.al('siteler', id), F); s.calisanGorsun = !!v; await a.koy('siteler', s); }); await degisti(); },
     async siteDurum(id, durum) { const { f, F } = await yetki('sahip'); await yaz(['siteler', 'isler', 'paketler'], async a => { const s = benim(await a.al('siteler', id), F); if (durum === 'acik' && s.durum !== 'acik') await paketSinir(a, f, 'site'); s.durum = durum === 'acik' ? 'acik' : 'kapali'; await a.koy('siteler', s); if (s.durum === 'kapali') for (const i of await a.tarih(F, bugun(), '9999-12-31')) if (i.siteId === id && i.durum === 'bekliyor') await a.sil('isler', i.id); }); await degisti(); },
 
-    async alacaklar() { const { F } = await yetki('sahip'); await denetle(F); const dn = donemi(bugun()); return oku(['siteler', 'alacaklar', 'tahsilatlar'], async a => { const S = esle(await a.firma('siteler', F)), T = await a.firma('tahsilatlar', F), l = (await a.firma('alacaklar', F)).map(x => borcDurum(x, T, S)).filter(x => x.kalan > 0 || x.donem === dn).sort((x, y) => (y.kalan > 0) - (x.kalan > 0) || x.vade.localeCompare(y.vade) || x.siteAd.localeCompare(y.siteAd, 'tr')); return { liste: l, toplam: yuvar(l.reduce((n, x) => n + x.tutar, 0)), alinan: yuvar(l.reduce((n, x) => n + x.alinan, 0)), kalan: yuvar(l.reduce((n, x) => n + Math.max(0, x.kalan), 0)) }; }); },
+    async alacaklar() { const { F } = await yetki('sahip'); await denetle(F); const dn = donemi(bugun()); return oku(['siteler', 'alacaklar', 'tahsilatlar'], async a => { const S = esle(await a.firma('siteler', F)), T = await a.firma('tahsilatlar', F), l = (await a.firma('alacaklar', F)).filter(x => !x.iptal).map(x => borcDurum(x, T, S)).filter(x => x.kalan > 0 || x.donem === dn).sort((x, y) => (y.kalan > 0) - (x.kalan > 0) || x.vade.localeCompare(y.vade) || x.siteAd.localeCompare(y.siteAd, 'tr')); return { liste: l, toplam: yuvar(l.reduce((n, x) => n + x.tutar, 0)), alinan: yuvar(l.reduce((n, x) => n + x.alinan, 0)), kalan: yuvar(l.reduce((n, x) => n + Math.max(0, x.kalan), 0)) }; }); },
     async alacak(id) { const { f, F } = await yetki('sahip'); return oku(['siteler', 'alacaklar', 'tahsilatlar'], async a => { const x = benim(await a.al('alacaklar', id), F), s = await a.al('siteler', x.siteId); return { ...borcDurum(x, await a.firma('tahsilatlar', F), new Map([[s.id, s]])), yoneticiTel: s.bilgi.yoneticiTel || '', iban: f.iban, unvan: f.unvan || f.ad }; }); },
-    async odemeYaz(id, { tutar, yol }) { const { F } = await yetki('sahip'); if (!['elden', 'havale'].includes(yol)) throw new Hata('Nasıl ödendiğini seç.'); if (!(tutar > 0)) throw new Hata('Ne kadar ödendiğini yaz.'); await yaz(['alacaklar', 'tahsilatlar'], async a => { const x = benim(await a.al('alacaklar', id), F), kalan = yuvar(x.tutar - (await a.firma('tahsilatlar', F)).filter(t => t.alacakId === id).reduce((n, t) => n + t.tutar, 0)); if (kalan <= 0) throw new Hata('Bu borç zaten ödendi.'); if (tutar > kalan) throw new Hata(`Kalan ${para(kalan)} TL. Daha fazla yazılamaz.`); await a.koy('tahsilatlar', { id: 't-' + jeton(), firmaId: F, alacakId: id, tutar: yuvar(tutar), yol, an: Date.now() }); }); await degisti(); },
-    async odemeSil(id) { const { F } = await yetki('sahip'); await yaz(['tahsilatlar'], async a => { benim(await a.al('tahsilatlar', id), F); await a.sil('tahsilatlar', id); }); await degisti(); },
+    async odemeYaz(id, { tutar, yol, gun = bugun() }) { const { k, F } = await yetki('sahip'); if (!['elden', 'havale'].includes(yol)) throw new Hata('Nasıl ödendiğini seç.'); if (!(tutar > 0)) throw new Hata('Ne kadar ödendiğini yaz.'); if (!/^\d{4}-\d\d-\d\d$/.test(gun) || gun > bugun()) throw new Hata('Ödendiği günü seç.'); const no = await yaz(['alacaklar', 'tahsilatlar', 'firmalar'], async a => { const x = benim(await a.al('alacaklar', id), F), kalan = yuvar(x.tutar - gecerliler(await a.firma('tahsilatlar', F)).filter(t => t.alacakId === id).reduce((n, t) => n + t.tutar, 0)); if (x.iptal) throw new Hata('Bu borç geri alındı.'); if (kalan <= 0) throw new Hata('Bu borç zaten ödendi.'); if (tutar > kalan) throw new Hata(`Kalan ${para(kalan)} TL. Daha fazla yazılamaz.`); const g = await a.al('firmalar', F); g.sonKayit = (g.sonKayit || 0) + 1; await a.koy('firmalar', g); await a.koy('tahsilatlar', { id: 't-' + jeton(), no: g.sonKayit, firmaId: F, alacakId: id, tutar: yuvar(tutar), yol, gun, an: Date.now(), kaydeden: k.ad, faturaId: '', geri: null, gecmis: [satir(k.ad, 'Kaydedildi')] }); return g.sonKayit; }); await degisti(); return no; },
+    /* ödeme silinmez: sebebiyle geri alınır, kaydı durur, toplamdan düşer */
+    async odemeGeriAl(id, sebep) { const { k, F } = await yetki('sahip'); sebep = kes(sebep, 120); if (!sebep) throw new Hata('Sebebini yaz.'); await yaz(['tahsilatlar'], async a => { const t = benim(await a.al('tahsilatlar', id), F); if (t.geri) throw new Hata('Bu ödeme zaten geri alındı.'); t.geri = { an: Date.now(), kim: k.ad, sebep }; t.gecmis.push(satir(k.ad, 'Geri alındı', sebep)); await a.koy('tahsilatlar', t); }); await degisti(); },
     async borcEkle({ siteId, ad, tutar, vade }) { const { F } = await yetki('sahip'); ad = kes(ad, 60); if (!ad) throw new Hata('Ne için olduğunu yaz.'); if (!(tutar > 0)) throw new Hata('Tutarı yaz.'); await yaz(['alacaklar', 'siteler'], async a => { benim(await a.al('siteler', siteId), F); await a.koy('alacaklar', { id: 'el-' + jeton(), firmaId: F, siteId, donem: donemi(bugun()), tur: 'elle', ad, tutar, vade, isId: '' }); }); await degisti(); },
-    async borcSil(id) { const { F } = await yetki('sahip'); await yaz(['alacaklar', 'tahsilatlar'], async a => { const x = benim(await a.al('alacaklar', id), F); if (x.tur === 'aylik') throw new Hata('Aylık borç silinemez.'); if ((await a.firma('tahsilatlar', F)).some(t => t.alacakId === id)) throw new Hata('Önce yazılan ödemeyi geri al.'); await a.sil('alacaklar', id); }); await degisti(); },
+    /* borç da silinmez: sebebiyle geri alınır, sitenin kayıtlarında durur */
+    async borcGeriAl(id, sebep) { sebep = kes(sebep, 120); if (!sebep) throw new Hata('Sebebini yaz.'); const { k, F } = await yetki('sahip'); await yaz(['alacaklar', 'tahsilatlar'], async a => { const x = benim(await a.al('alacaklar', id), F); if (x.tur === 'aylik') throw new Hata('Aylık borç geri alınamaz.'); if (x.iptal) throw new Hata('Bu borç zaten geri alındı.'); if (gecerliler(await a.firma('tahsilatlar', F)).some(t => t.alacakId === id)) throw new Hata('Önce yazılan ödemeyi geri al.'); x.iptal = { an: Date.now(), kim: k.ad, sebep }; await a.koy('alacaklar', x); }); await degisti(); },
 
     async ekip() {
       const { F } = await yetki('sahip'); await denetle(F); const B = bugun(), p = haftaBasi(B);
@@ -353,23 +405,72 @@ const Veri = (() => {
     async bildirimGoruldu() { const { F } = await yetki('sahip'); const n = await yaz(['bildirimler'], async a => { let s = 0; for (const b of await a.firma('bildirimler', F)) if (b.aliciId === F && !b.goruldu) { await a.koy('bildirimler', { ...b, goruldu: true }); s++; } return s; }); if (n) haber(); },
     async bildirimAyar(tur, v) { const { F } = await yetki('sahip'); await yaz(['firmalar'], async a => { const f = await a.al('firmalar', F); if (!(tur in f.bildirimAyar)) throw new Hata('Kayıt bulunamadı.'); f.bildirimAyar[tur] = !!v; await a.koy('firmalar', f); }); await degisti(); },
     async profil() { const { f } = await yetki('sahip'); return { unvan: f.unvan, telefon: f.telefon, vergiDairesi: f.vergiDairesi, vergiNo: f.vergiNo, iban: f.iban, logo: f.logo }; },
-    async profilKaydet(v) { const { F } = await yetki('sahip'); const unvan = kes(v.unvan, 120); if (!unvan) throw new Hata('Firma unvanını yaz.'); if (v.logo) fotoUygun(v.logo); await yaz(['firmalar'], async a => { const f = await a.al('firmalar', F); Object.assign(f, { unvan, telefon: v.telefon ? telYaz(kes(v.telefon, 20)) : '', vergiDairesi: kes(v.vergiDairesi, 60), vergiNo: kes(v.vergiNo, 20), iban: kes(v.iban, 40), logo: v.logo || '' }); await a.koy('firmalar', f); }); await degisti(); },
+    async profilKaydet(v) { const { k, F } = await yetki('sahip'); const unvan = kes(v.unvan, 120); if (!unvan) throw new Hata('Firma unvanını yaz.'); if (v.logo) fotoUygun(v.logo); await yaz(['firmalar', 'ibanlar'], async a => { const f = await a.al('firmalar', F); if (kes(v.iban, 40) !== f.iban) await a.koy('ibanlar', { id: 'ib-' + jeton(), firmaId: F, iban: kes(v.iban, 40), an: Date.now(), kim: k.ad }); Object.assign(f, { unvan, telefon: v.telefon ? telYaz(kes(v.telefon, 20)) : '', vergiDairesi: kes(v.vergiDairesi, 60), vergiNo: kes(v.vergiNo, 20), iban: kes(v.iban, 40), logo: v.logo || '' }); await a.koy('firmalar', f); }); await degisti(); },
+
+    /* ---------- kayıtlar: ödeme geçmişi, anlaşma, IBAN, fatura ---------- */
+    async odemeler(siteId) { const { F } = await yetki('sahip'); return oku(['siteler', 'alacaklar', 'tahsilatlar', 'faturalar'], async a => { const S = esle(await a.firma('siteler', F)), A = esle(await a.firma('alacaklar', F)), Ft = esle(await a.firma('faturalar', F)); return odemeSira((await a.firma('tahsilatlar', F)).map(t => odemeGor(t, A, S, Ft)).filter(t => !siteId || t.siteId === siteId)); }); },
+    async odemeKaydi(id) { const { f, F } = await yetki('sahip'); return oku(['siteler', 'alacaklar', 'tahsilatlar', 'faturalar'], async a => { const t = benim(await a.al('tahsilatlar', id), F), S = esle(await a.firma('siteler', F)), A = esle(await a.firma('alacaklar', F)), Ft = await a.firma('faturalar', F), o = odemeGor(t, A, S, esle(Ft)); return { ...o, unvan: f.unvan || f.ad, gecmis: t.gecmis, faturalar: Ft.filter(x => x.siteId === o.siteId && !x.iptal).sort((x, y) => y.gun.localeCompare(x.gun) || y.an - x.an).map(x => ({ id: x.id, no: x.no, gun: x.gun, tutar: x.tutar })) }; }); },
+    async siteKayit(id) {
+      await denetle((await yetki('sahip')).F); const odemeler = await sahip.odemeler(id), { F } = await yetki('sahip');
+      return oku(['siteler', 'anlasmalar', 'faturalar', 'ibanlar', 'alacaklar'], async a => { const s = benim(await a.al('siteler', id), F), A = await a.firma('anlasmalar', F), g = odemeler.filter(o => !o.geri), ib = (await a.firma('ibanlar', F)).sort((x, y) => y.an - x.an)[0]; return { id, ad: s.ad, kapali: s.durum !== 'acik', iptaller: (await a.firma('alacaklar', F)).filter(x => x.siteId === id && x.iptal).map(x => ({ id: x.id, ad: borcAd(x), tutar: x.tutar, geri: x.iptal })).sort((x, y) => y.geri.an - x.geri.an), odemeler, toplam: yuvar(g.reduce((n, o) => n + o.tutar, 0)), sayi: g.length, anlasma: surumler(A, id)[0] || null, bekleyen: A.find(x => x.siteId === id && x.durum === 'bekliyor') || null, iban: ib?.iban ? { iban: ib.iban, gun: anGun(ib.an) } : null, fatura: (await a.firma('faturalar', F)).filter(x => x.siteId === id && !x.iptal).length }; });
+    },
+    async anlasma(siteId) { await denetle((await yetki('sahip')).F); const { F } = await yetki('sahip'); return oku(['siteler', 'anlasmalar', 'belgeler'], async a => { const s = benim(await a.al('siteler', siteId), F), A = await a.firma('anlasmalar', F), l = surumler(A, siteId); for (const x of l) x.belgeler = (await Promise.all(x.belgeler.map(b => a.al('belgeler', b)))).filter(Boolean); return { siteAd: s.ad, aylik: s.aylik, odemeGunu: s.odemeGunu, simdiki: l[0] || null, eskiler: l.slice(1), bekleyen: A.find(x => x.siteId === siteId && x.durum === 'bekliyor') || null, vazgecilen: A.filter(x => x.siteId === siteId && x.durum === 'vazgecildi').sort((x, y) => y.an - x.an) }; }); },
+    /* ay: 'YYYY-AA', değişikliğin geçerli olduğu ilk ay */
+    async anlasmaKaydet(siteId, { aylik, odemeGunu, ay }) {
+      const { k, F } = await yetki('sahip'), dn = donemi(bugun()); if (!(aylik > 0)) throw new Hata('Aylık ücreti yaz.'); if (!(odemeGunu >= 1 && odemeGunu <= 31)) throw new Hata('Ödeme gününü seç.'); if (!/^\d{4}-\d\d$/.test(ay) || ay < dn) throw new Hata('Geçmiş ay seçilemez.');
+      const r = await yaz(['siteler', 'anlasmalar', 'alacaklar', 'tahsilatlar'], async a => {
+        const s = benim(await a.al('siteler', siteId), F); if (s.aylik === aylik && s.odemeGunu === odemeGunu) throw new Hata('Bir şey değişmedi.');
+        for (const x of await a.firma('anlasmalar', F)) if (x.siteId === siteId && x.durum === 'bekliyor') { x.durum = 'vazgecildi'; await a.koy('anlasmalar', x); }
+        if (ay > dn) { await a.koy('anlasmalar', { id: 'an-' + jeton(), firmaId: F, siteId, bas: `${ay}-01`, gunler: planGunleri(s), aylik, odemeGunu, durum: 'bekliyor', an: Date.now(), kim: k.ad, belgeler: [] }); return 'sonra'; }
+        const g = s.odemeGunu !== odemeGunu; if (!(s.aylik > 0)) s.ilkDonem = vadeGunu(dn, odemeGunu) < bugun() ? sonrakiDonem(dn) : dn; s.aylik = aylik; s.odemeGunu = odemeGunu; await a.koy('siteler', s); await surumYaz(a, F, s, k.ad, `${dn}-01`); return await buAyBorc(a, F, s, g, k.ad) ? 'simdi' : 'odenmis';
+      });
+      await degisti(); await denetle(F); return r;
+    },
+    async anlasmaVazgec(id) { const { F } = await yetki('sahip'); await yaz(['anlasmalar'], async a => { const x = benim(await a.al('anlasmalar', id), F); if (x.durum !== 'bekliyor') throw new Hata('Bu değişiklik artık geçerli.'); x.durum = 'vazgecildi'; await a.koy('anlasmalar', x); }); await degisti(); },
+    async kagitEkle(anlasmaId, veri) { const { F } = await yetki('sahip'); belgeUygun(veri); await yaz(['anlasmalar', 'belgeler'], async a => { const x = benim(await a.al('anlasmalar', anlasmaId), F); if ((await a.firma('belgeler', F)).filter(b => x.belgeler.includes(b.id) && !b.eski).length >= 12) throw new Hata('En çok 12 sayfa eklenir.'); const B = (await a.firma('belgeler', F)).filter(b => x.belgeler.includes(b.id) && !b.eski), id = 'bl-' + jeton(); await a.koy('belgeler', { id, firmaId: F, veri, ad: `${B.length + 1}. sayfa`, an: Date.now() }); x.belgeler.push(id); await a.koy('anlasmalar', x); }); await degisti(); },
+    /* yanlış ya da eski sayfanın yerine yenisi konur, eskisi "eski" diye durur */
+    async kagitDegistir(anlasmaId, belgeId, veri) { const { k, F } = await yetki('sahip'); belgeUygun(veri); await yaz(['anlasmalar', 'belgeler'], async a => { const x = benim(await a.al('anlasmalar', anlasmaId), F), b = benim(await a.al('belgeler', belgeId), F); if (!x.belgeler.includes(belgeId) || b.eski) throw new Hata('Kayıt bulunamadı.'); const id = 'bl-' + jeton(); await a.koy('belgeler', { id, firmaId: F, veri, ad: b.ad, an: Date.now() }); b.eski = { an: Date.now(), kim: k.ad }; await a.koy('belgeler', b); x.belgeler.splice(x.belgeler.indexOf(belgeId), 0, id); await a.koy('anlasmalar', x); }); await degisti(); },
+    async ibanlar() { const { F } = await yetki('sahip'); return oku(['ibanlar'], async a => { const l = (await a.firma('ibanlar', F)).sort((x, y) => x.an - y.an); return l.map((x, n) => ({ id: x.id, iban: x.iban, kim: x.kim, bas: anGun(x.an), an: x.an, son: l[n + 1] ? anGun(l[n + 1].an) : '' })).reverse(); }); },
+    async faturalar(siteId) { const { F } = await yetki('sahip'); return oku(['siteler', 'faturalar', 'tahsilatlar'], async a => { const s = benim(await a.al('siteler', siteId), F), T = gecerliler(await a.firma('tahsilatlar', F)); return { siteAd: s.ad, liste: (await a.firma('faturalar', F)).filter(x => x.siteId === siteId).sort((x, y) => y.gun.localeCompare(x.gun) || y.an - x.an).map(x => ({ id: x.id, no: x.no, gun: x.gun, tutar: x.tutar, kim: x.kim, iptal: x.iptal, belge: !!x.belgeId, odemeler: T.filter(t => t.faturaId === x.id).map(t => t.no) })) }; }); },
+    async fatura(id) { const { F } = await yetki('sahip'); return oku(['siteler', 'faturalar', 'tahsilatlar', 'alacaklar', 'belgeler'], async a => { const x = benim(await a.al('faturalar', id), F), S = esle(await a.firma('siteler', F)), A = esle(await a.firma('alacaklar', F)), b = x.belgeId && await a.al('belgeler', x.belgeId); return { ...x, siteAd: S.get(x.siteId)?.ad || '', belge: b || null, eskiBelgeler: (await a.firma('belgeler', F)).filter(y => y.faturaId === id && y.eski).sort((y, z) => z.eski.an - y.eski.an), odemeler: odemeSira((await a.firma('tahsilatlar', F)).filter(t => t.faturaId === id).map(t => odemeGor(t, A, S, new Map([[id, x]])))) }; }); },
+    async faturaEkle({ siteId, no, gun, tutar, belge, odemeId }) {
+      const { k, F } = await yetki('sahip'); no = kes(no, 30); if (!no) throw new Hata('Fatura numarasını yaz.'); if (!/^\d{4}-\d\d-\d\d$/.test(gun) || gun > bugun()) throw new Hata('Fatura gününü seç.'); if (!(tutar > 0)) throw new Hata('Tutarı yaz.'); if (belge) belgeUygun(belge);
+      const id = await yaz(['siteler', 'faturalar', 'belgeler', 'tahsilatlar', 'alacaklar'], async a => {
+        benim(await a.al('siteler', siteId), F); if ((await a.firma('faturalar', F)).some(x => !x.iptal && x.no.toLocaleLowerCase('tr') === no.toLocaleLowerCase('tr'))) throw new Hata('Bu numarayla bir fatura kayıtlı.');
+        const id2 = 'ft-' + jeton(), belgeId = belge ? 'bl-' + jeton() : ''; if (belge) await a.koy('belgeler', { id: belgeId, firmaId: F, veri: belge, ad: `Fatura ${no}`, an: Date.now() });
+        await a.koy('faturalar', { id: id2, firmaId: F, siteId, no, gun, tutar: yuvar(tutar), belgeId, an: Date.now(), kim: k.ad, iptal: null });
+        if (odemeId) await bagla(a, F, k, odemeId, id2); return id2;
+      });
+      await degisti(); return id;
+    },
+    async faturaBagla(odemeId, faturaId) { const { k, F } = await yetki('sahip'); await yaz(['tahsilatlar', 'faturalar', 'alacaklar'], a => bagla(a, F, k, odemeId, faturaId)); await degisti(); },
+    /* dosya değişirse eskisi kayıtta ve görünür kalır */
+    async faturaBelge(id, belge) { const { k, F } = await yetki('sahip'); belgeUygun(belge); await yaz(['faturalar', 'belgeler'], async a => { const x = benim(await a.al('faturalar', id), F); if (x.iptal) throw new Hata('Bu fatura iptal.'); if (x.belgeId) { const e = await a.al('belgeler', x.belgeId); await a.koy('belgeler', { ...e, id: e.id === 'bl-ornek-fatura' ? 'bl-' + jeton() : e.id, eski: { an: Date.now(), kim: k.ad }, faturaId: id }); } x.belgeId = 'bl-' + jeton(); await a.koy('belgeler', { id: x.belgeId, firmaId: F, veri: belge, ad: `Fatura ${x.no}`, an: Date.now() }); await a.koy('faturalar', x); }); await degisti(); },
+    /* fatura kaydı da silinmez */
+    async faturaIptal(id, sebep) { const { k, F } = await yetki('sahip'); sebep = kes(sebep, 120); if (!sebep) throw new Hata('Sebebini yaz.'); await yaz(['faturalar', 'tahsilatlar'], async a => { const x = benim(await a.al('faturalar', id), F); if (x.iptal) throw new Hata('Bu fatura zaten iptal.'); x.iptal = { an: Date.now(), kim: k.ad, sebep }; await a.koy('faturalar', x); for (const t of await a.firma('tahsilatlar', F)) if (t.faturaId === id) { t.faturaId = ''; t.gecmis.push(satir(k.ad, `Fatura ${x.no} iptal edildi`, sebep)); await a.koy('tahsilatlar', t); } }); await degisti(); },
+    async uyelik() { const { f, F } = await yetki('sahip'); return oku(['uyelik', 'paketler'], async a => ({ liste: uyelikSira(await a.firma('uyelik', F)), paket: (await a.al('paketler', f.paketId)) || null, gecmis: (f.paketGecmis || []).slice().reverse(), denemeBitis: f.denemeBitis })); },
+
     async destekim() { const { F } = await yetki('sahip'); return oku(['destek'], async a => (await a.al('destek', F))?.mesajlar || []); },
     async destekYaz(metin) { const { F } = await yetki('sahip'); metin = kes(metin, 1000); if (!metin) throw new Hata('Sorunu yaz.'); await yaz(['destek'], async a => { const d = await a.al('destek', F) || { id: F, firmaId: F, mesajlar: [] }; d.mesajlar.push({ kim: 'firma', metin, an: Date.now() }); d.durum = 'yeni'; d.son = Date.now(); await a.koy('destek', d); }); await degisti(); }
   };
 
+  const uyelikSira = l => l.sort((x, y) => y.gun.localeCompare(x.gun) || y.faturaNo.localeCompare(x.faturaNo) || x.firmaId.localeCompare(y.firmaId));
+  async function bagla(a, F, k, odemeId, faturaId) { const t = benim(await a.al('tahsilatlar', odemeId), F), al = await a.al('alacaklar', t.alacakId), x = benim(await a.al('faturalar', faturaId), F); if (t.geri) throw new Hata('Bu ödeme geri alındı.'); if (x.iptal) throw new Hata('Bu fatura iptal.'); if (x.siteId !== al?.siteId) throw new Hata('Fatura başka bir siteye ait.'); if (t.faturaId === faturaId) return; const e = t.faturaId && await a.al('faturalar', t.faturaId); t.faturaId = faturaId; t.gecmis.push(satir(k.ad, e ? `Fatura ${e.no} yerine ${x.no} bağlandı` : `Fatura ${x.no} bağlandı`)); await a.koy('tahsilatlar', t); }
+
   /* ---------- yönetim: şifreleri ve apartmanların ödediği parayı HİÇ almaz ---------- */
-  const firmaGor = async (a, f, P) => ({ id: f.id, ad: f.ad, durum: f.durum, telefon: f.telefon, acilis: f.acilis, paketId: f.paketId, paket: P.get(f.paketId)?.ad || '', ucret: P.get(f.paketId)?.ucret || 0, denemeBitis: f.denemeBitis, site: (await a.firma('siteler', f.id)).filter(s => s.durum === 'acik').length, kisi: (await calisanlar(a, f.id)).filter(k => k.durum === 'acik').length, ilk: !(await a.al('kullanicilar', f.id))?.sifre });
+  const firmaGor = async (a, f, P) => ({ id: f.id, ad: f.ad, durum: f.durum, telefon: f.telefon, acilis: f.acilis, paketId: f.paketId, paket: P.get(f.paketId)?.ad || '', ucret: P.get(f.paketId)?.ucret || 0, denemeBitis: f.denemeBitis, paketGecmis: (f.paketGecmis || []).slice().reverse(), site: (await a.firma('siteler', f.id)).filter(s => s.durum === 'acik').length, kisi: (await calisanlar(a, f.id)).filter(k => k.durum === 'acik').length, ilk: !(await a.al('kullanicilar', f.id))?.sifre });
   const YD = ['firmalar', 'paketler', 'siteler', 'kullanicilar', 'ayar'];
   const yonetim = {
     async firmalar() { await yetki('yonetim'); return oku(YD, async a => { const P = esle(await a.hepsi('paketler')), l = []; for (const f of (await a.hepsi('firmalar')).sort((x, y) => x.id - y.id)) l.push(await firmaGor(a, f, P)); return l; }); },
     async firma(id) { await yetki('yonetim'); return oku(YD, async a => { const f = await a.al('firmalar', id); if (!f) throw new Hata('Firma bulunamadı.'); return firmaGor(a, f, esle(await a.hepsi('paketler'))); }); },
-    async firmaAc({ ad, telefon, paketId }) { await yetki('yonetim'); ad = kes(ad, 80); if (!ad) throw new Hata('Firma adını yaz.'); const kod = kodUret(), o = await ozetle(kod); const id = await yaz([...YD, 'destek'], async a => { if (!await a.al('paketler', paketId)) throw new Hata('Paket seç.'); const hep = await a.hepsi('firmalar'); if (hep.some(f => f.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) throw new Hata('Bu adda bir firma var.'); const no = String(Math.max(1041, ...hep.map(f => +f.id)) + 1), t = Date.now(), gun = (await a.al('ayar', 'genel')).denemeGun; telefon = telefon ? telYaz(kes(telefon, 20)) : ''; await a.koy('firmalar', { id: no, ad, paketId, durum: 'acik', acilis: t, denemeBitis: gun ? gunEkle(bugun(), gun) : null, unvan: ad, telefon, vergiDairesi: '', vergiNo: '', iban: '', logo: '', bildirimAyar: { geciken: true, biten: true, eksik: true, odeme: true, aksam: false }, sonCalisan: 0 }); await a.koy('kullanicilar', { id: no, firmaId: no, rol: 'sahip', ad, telefon, durum: 'acik', sifre: null, tekKod: o, surum: 1, hatali: 0, kilit: 0, bildirim: true, yok: null, acilis: t }); return no; }); await degisti(); return { id, kod, ad }; },
+    /* firmaların BİZE yaptığı üyelik ödemeleri; apartmanların ödediği para burada yoktur */
+    async odemeler(firmaId) { await yetki('yonetim'); return oku(['uyelik', 'firmalar'], async a => { const F = (await a.hepsi('firmalar')).sort((x, y) => x.id - y.id), ad = new Map(F.map(f => [f.id, f.ad])); if (firmaId && !ad.has(firmaId)) throw new Hata('Firma bulunamadı.'); return { firmalar: F.map(f => ({ id: f.id, ad: f.ad })), liste: uyelikSira(firmaId ? await a.firma('uyelik', firmaId) : await a.hepsi('uyelik')).map(u => ({ ...u, ad: ad.get(u.firmaId) || '' })) }; }); },
+    async firmaAc({ ad, telefon, paketId }) { await yetki('yonetim'); ad = kes(ad, 80); if (!ad) throw new Hata('Firma adını yaz.'); const kod = kodUret(), o = await ozetle(kod); const id = await yaz([...YD, 'destek'], async a => { if (!await a.al('paketler', paketId)) throw new Hata('Paket seç.'); const hep = await a.hepsi('firmalar'); if (hep.some(f => f.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) throw new Hata('Bu adda bir firma var.'); const no = String(Math.max(1041, ...hep.map(f => +f.id)) + 1), t = Date.now(), gun = (await a.al('ayar', 'genel')).denemeGun; telefon = telefon ? telYaz(kes(telefon, 20)) : ''; await a.koy('firmalar', { id: no, ad, paketId, durum: 'acik', acilis: t, denemeBitis: gun ? gunEkle(bugun(), gun) : null, unvan: ad, telefon, vergiDairesi: '', vergiNo: '', iban: '', logo: '', bildirimAyar: { geciken: true, biten: true, eksik: true, odeme: true, aksam: false }, sonCalisan: 0, sonKayit: 0, paketGecmis: [(({ ad: pa, ucret }) => ({ ad: pa, ucret, bas: bugun() }))(await a.al('paketler', paketId))] }); await a.koy('kullanicilar', { id: no, firmaId: no, rol: 'sahip', ad, telefon, durum: 'acik', sifre: null, tekKod: o, surum: 1, hatali: 0, kilit: 0, bildirim: true, yok: null, acilis: t }); return no; }); await degisti(); return { id, kod, ad }; },
     async firmaKod(id) { await yetki('yonetim'); const kod = kodUret(), o = await ozetle(kod); const ad = await yaz(['kullanicilar'], async a => { const k = await a.al('kullanicilar', id); if (k?.rol !== 'sahip') throw new Hata('Firma bulunamadı.'); await yeniKod(a, k, o); return k.ad; }); await degisti(); return { id, kod, ad }; },
     async firmaDurum(id, durum) { await yetki('yonetim'); await yaz(['firmalar'], async a => { const f = await a.al('firmalar', id); if (!f) throw new Hata('Firma bulunamadı.'); f.durum = durum === 'acik' ? 'acik' : 'kapali'; await a.koy('firmalar', f); }); await degisti(); },
-    async firmaPaket(id, paketId) { await yetki('yonetim'); await yaz(['firmalar', 'paketler'], async a => { const f = await a.al('firmalar', id); if (!f || !await a.al('paketler', paketId)) throw new Hata('Paket seç.'); f.paketId = paketId; await a.koy('firmalar', f); }); await degisti(); },
+    async firmaPaket(id, paketId) { await yetki('yonetim'); await yaz(['firmalar', 'paketler'], async a => { const f = await a.al('firmalar', id); if (!f || !await a.al('paketler', paketId)) throw new Hata('Paket seç.'); f.paketId = paketId; paketIsle(f, await a.al('paketler', paketId)); await a.koy('firmalar', f); }); await degisti(); },
     async paketler() { await yetki('yonetim'); return oku(['paketler', 'firmalar', 'ayar'], async a => { const F = await a.hepsi('firmalar'); return { denemeGun: (await a.al('ayar', 'genel')).denemeGun, liste: (await a.hepsi('paketler')).sort((x, y) => x.sira - y.sira).map(p => ({ ...p, firma: F.filter(f => f.paketId === p.id).length })) }; }); },
-    async paketKaydet({ id, ad, ucret, site, calisan: cs }) { await yetki('yonetim'); ad = kes(ad, 30); if (!ad) throw new Hata('Paket adını yaz.'); if (!(ucret >= 0)) throw new Hata('Ücreti yaz.'); await yaz(['paketler'], async a => { const hep = await a.hepsi('paketler'), e = hep.find(p => p.id === id); if (hep.some(p => p.id !== id && p.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) throw new Hata('Bu adda bir paket var.'); await a.koy('paketler', { id: e?.id || 'p' + jeton(6), sira: e?.sira || Math.max(0, ...hep.map(p => p.sira)) + 1, ad, ucret, site: Math.floor(site) || 0, calisan: Math.floor(cs) || 0 }); }); await degisti(); },
+    async paketKaydet({ id, ad, ucret, site, calisan: cs }) { await yetki('yonetim'); ad = kes(ad, 30); if (!ad) throw new Hata('Paket adını yaz.'); if (!(ucret >= 0)) throw new Hata('Ücreti yaz.'); await yaz(['paketler', 'firmalar'], async a => { const hep = await a.hepsi('paketler'), e = hep.find(p => p.id === id); if (hep.some(p => p.id !== id && p.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) throw new Hata('Bu adda bir paket var.'); const p = { id: e?.id || 'p' + jeton(6), sira: e?.sira || Math.max(0, ...hep.map(x => x.sira)) + 1, ad, ucret, site: Math.floor(site) || 0, calisan: Math.floor(cs) || 0 }; await a.koy('paketler', p); if (e) for (const f of await a.hepsi('firmalar')) if (f.paketId === p.id) { paketIsle(f, p); await a.koy('firmalar', f); } }); await degisti(); },
     async denemeGunYaz(n) { await yetki('yonetim'); if (!(n >= 0 && n <= 365)) throw new Hata('0 ile 365 arası bir sayı yaz.'); await yaz(['ayar'], a => a.koy('ayar', { id: 'genel', denemeGun: Math.floor(n) })); await degisti(); },
     async destekler() { await yetki('yonetim'); return oku(['destek', 'firmalar', 'paketler'], async a => { const F = esle(await a.hepsi('firmalar')), P = esle(await a.hepsi('paketler')); return (await a.hepsi('destek')).sort((x, y) => (x.durum !== 'yeni') - (y.durum !== 'yeni') || y.son - x.son).map(d => { const f = F.get(d.firmaId); return { ...d, ad: f?.ad || '', telefon: f?.telefon || '', paket: P.get(f?.paketId)?.ad || '' }; }); }); },
     async destekSayi() { await yetki('yonetim'); return oku(['destek'], async a => (await a.hepsi('destek')).filter(d => d.durum === 'yeni').length); },
