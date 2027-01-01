@@ -5,7 +5,7 @@ const ANA = { calisan: '#/bugun', sahip: '#/bugun', yonetim: '#/firmalar' };
 const MENU = {
   calisan: {},
   sahip: {
-    yan: [['bugun', 'ev', 'Ana sayfa'], ['plan', 'takvim', 'Haftalık plan'], ['siteler', 'bina', 'Binalarım'], ['alacak', 'cuz', 'Alacaklarım'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['hesap', 'grafik', 'Gelir gider'], ['makbuzlar', 'yaz', 'Makbuz ve fatura'], ['rapor', 'not', 'Aylık rapor'], ['ekip', 'ekip', 'Çalışanlarım'], ['eksikler', 'kutu', 'Eksik malzemeler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'kalem', 'Firma bilgilerim'], ['uyelik', 'kart', 'Üyeliğim'], ['ayarlar', 'ayar', 'Ayarlar']]
+    yan: [['bugun', 'ev', 'Ana sayfa'], ['plan', 'takvim', 'Takvim'], ['siteler', 'bina', 'Binalarım'], ['alacak', 'cuz', 'Alacaklarım'], ['gecmis', 'fatura', 'Ödeme geçmişi'], ['hesap', 'grafik', 'Gelir gider'], ['makbuzlar', 'yaz', 'Makbuz ve fatura'], ['rapor', 'not', 'Aylık rapor'], ['ekip', 'ekip', 'Çalışanlarım'], ['eksikler', 'kutu', 'Eksik malzemeler'], ['bildirim', 'zil', 'Bildirimler'], ['profil', 'kalem', 'Firma bilgilerim'], ['uyelik', 'kart', 'Üyeliğim'], ['ayarlar', 'ayar', 'Ayarlar']]
   },
   yonetim: { nav: [['firmalar', 'bina', 'Firmalar'], ['odemeler', 'para', 'Ödemeler'], ['paketler', 'kart', 'Paketler'], ['destek', 'destek', 'Destek'], ['ayarlar', 'ayar', 'Ayarlar']] }
 };
@@ -23,7 +23,11 @@ const yuv = (s, ad, yol, sayi) => h`<a class="ustd" href="${yol}"${sayi ? h` dat
 const yuvD = (s, ad, e) => h`<button type="button" class="ustd" data-e="${e}">${ic(s, 24)}${ad}</button>`;
 const araY = t => `tel:+90${telTemiz(t)}`;
 const ara = (t, kisi) => t && h`<a class="ustd" href="${araY(t)}" aria-label="${kisi || 'Ofisi'} ara">${ic('tel', 24)}${kisi ? 'Ara' : 'Ofisi ara'}</a>`;
-const et = (s, c) => h`<span class="sag et ${c}">${s}</span>`;
+const et = (s, c, st) => h`<span class="sag et ${c}" ${st && h`style="${st}"`}>${s}</span>`;
+/* gecikme rengi: saati gelince sarı, dakika geçtikçe turuncu, yarım saatte kıpkırmızı */
+const GEC_RENK = [[244, 200, 50], [246, 160, 45], [240, 102, 42], [220, 31, 31]];
+const gecRenk = dk => { const x = Math.min(3, Math.max(0, dk) / 10), a = Math.min(2, Math.floor(x)), r = GEC_RENK[a].map((c, n) => Math.round(c + (GEC_RENK[a + 1][n] - c) * (x - a))); return `background:rgb(${r.join(',')});color:${dk < 28 ? '#151515' : '#fff'}`; };
+const gecSoz = i => i.tarih < bugun() ? 'Yapılmadı' : i.gecDk < 1 ? 'Saati geldi' : `${dkSoz(i.gecDk)} geçti`;
 const dug = (ad, e, o = {}) => h`<button class="dug ${o.c || ''}" ${o.tur ? h`type="${o.tur}"` : h`type="button" data-e="${e}"`} ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 28)}<span>${ad}</span></button>`;
 const dugY = (ad, yol, o = {}) => h`<a class="dug ${o.c || ''}" href="${yol}">${o.ic && ic(o.ic, 28)}<span>${ad}</span></a>`;
 const mini = (ad, e, o = {}) => h`<button type="button" class="mini ${o.c || ''}" data-e="${e}" ${o.id && h`data-id="${o.id}"`}>${o.ic && ic(o.ic, 21)}${ad}</button>`;
