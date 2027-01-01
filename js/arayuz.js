@@ -161,3 +161,30 @@ document.addEventListener('change', o => { const el = o.target.closest('select[d
 document.addEventListener('input', o => { const el = o.target.closest('input[data-i]'), f = el && simdiki?.eylem?.[el.dataset.i]; if (f) f(el); }); // arama kutusu, yazdıkça
 /* iş listesi sayfasında kutuya basınca sayfa yeniden çizilmeden işaretlenir */
 addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); ciz(); });
+
+/* ---------- yol tarifi: telefonun kendi harita uygulaması açılır. Uygulama kimsenin yerini okumaz, yalnız yazılan adresi verir. ---------- */
+const TELEFON = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'apple' : /Android/.test(navigator.userAgent) ? 'android' : '';
+const HARITA = {
+  apple: ['Apple Haritalar', 'iPhone’un kendi haritası', a => `https://maps.apple.com/?daddr=${a}&dirflg=d`],
+  google: ['Google Haritalar', 'Yolu hemen çizer', a => `https://www.google.com/maps/dir/?api=1&destination=${a}&travelmode=driving`],
+  waze: ['Waze', 'Telefonunda kuruluysa', a => `https://waze.com/ul?q=${a}&navigate=yes`],
+  yandex: ['Yandex Haritalar', 'Adresi açar, sen Rota’ya basarsın', a => `https://yandex.com.tr/harita/?text=${a}`],
+  telefon: ['Telefonumdaki başka harita', 'Telefon sana sorar', a => `geo:0,0?q=${a}`]
+};
+const haritalar = () => TELEFON === 'apple' ? ['apple', 'google', 'waze', 'yandex'] : TELEFON === 'android' ? ['google', 'waze', 'yandex', 'telefon'] : ['google', 'yandex'];
+const haritam = () => { try { const k = localStorage.getItem('temizlik_harita'); return haritalar().includes(k) ? k : ''; } catch { return ''; } };
+const haritaYol = (k, adres) => HARITA[k][2](encodeURIComponent(adres.replace(/\s+/g, ' ').trim()));
+const DIS_BAG = k => k !== 'telefon' && ham('target="_blank" rel="noopener noreferrer"');
+/* harita seçilmişse doğrudan açan bağlantı, seçilmemişse soran düğme */
+const yolBag = (adres, c, icerik) => { const k = haritam(); return k ? h`<a class="${c}" href="${haritaYol(k, adres)}" ${DIS_BAG(k)}>${icerik}</a>` : h`<button type="button" class="${c}" data-harita="${adres}">${icerik}</button>`; };
+const yolDug = (adres, c = 'bos kisa') => yolBag(adres, `dug ${c}`, h`${ic('tarif', 27)}<span>Yol tarifi al</span>`);
+const yolKart = adres => adres && h`<section class="kart yolk">${yolBag(adres, 'sat', h`<span class="yana">${ic('yer', 29)}</span><span><span class="alt sol">Adres</span><span class="ad adr">${adres}</span></span>`)}${yolDug(adres)}${haritam() && h`<button type="button" class="bagl" data-harita="${adres}">${HARITA[haritam()][0]} açılır. Değiştir</button>`}</section>`;
+function haritaSor(adres = '') {
+  const sec = haritam(), d = pencere(h`<div class="ic2"><h2>Hangi harita açılsın?</h2><p class="alt b">Birini seç, bundan sonra hep o açılır.</p><div class="harl">${haritalar().map(k => { const [a, b] = HARITA[k], i = h`${ic(k === sec ? 'ok' : 'yer', 27)}<span>${a}<span class="alt sol ince">${b}</span></span><span class="ok2">${ic('ileri', 23)}</span>`; return adres ? h`<a class="bag" data-hsec="${k}" href="${haritaYol(k, adres)}" ${DIS_BAG(k)}>${i}</a>` : h`<button type="button" class="bag" data-hsec="${k}">${i}</button>`; })}</div>${dug('Vazgeç', 'kapat', { c: 'bos kisa' })}</div>`);
+  return d;
+}
+document.addEventListener('click', o => {
+  const s = o.target.closest('[data-hsec]'), b = o.target.closest('[data-harita]');
+  if (s) { try { localStorage.setItem('temizlik_harita', s.dataset.hsec); } catch { } setTimeout(() => { s.closest('dialog')?.kapat(); ciz(true); }, 60); }
+  else if (b) { o.preventDefault(); haritaSor(b.dataset.harita); }
+});

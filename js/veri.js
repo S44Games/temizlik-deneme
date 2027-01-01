@@ -113,7 +113,7 @@ const Veri = (() => {
   const bugunluk = i => i.tarih === bugun() || (i.tarih < bugun() && (i.durum === 'tekrar' || i.durum === 'suruyor'));
   function gorunum(i, S, K, sahip) {
     const s = S.get(i.siteId), { siteAd, blokAd } = siteBlok(s, i.blokId), k = K?.get(i.calisanId);
-    const g = { id: i.id, siteId: i.siteId, blokId: i.blokId, tarih: i.tarih, saat: i.saat, durum: i.durum, calisanId: i.calisanId, calisanAd: i.ekipAd || k?.ad || '', ekipId: i.ekipId || '', ekip: i.ekip || null, yapilacak: i.yapilacak, giris: i.giris, cikis: i.cikis, fotoIstek: i.fotoIstek, eksikler: i.eksikler, not: i.not, onay: i.onay, tekrarNot: i.tekrarNot, tekrarGiris: i.tekrarGiris || 0, ekAd: i.ekAd, yeni: i.yeni, siteAd, blokAd, gec: gecMi(i), gecDk: gecDk(i) };
+    const g = { id: i.id, siteId: i.siteId, blokId: i.blokId, tarih: i.tarih, saat: i.saat, durum: i.durum, calisanId: i.calisanId, calisanAd: i.ekipAd || k?.ad || '', ekipId: i.ekipId || '', ekip: i.ekip || null, yapilacak: i.yapilacak, giris: i.giris, cikis: i.cikis, fotoIstek: i.fotoIstek, eksikler: i.eksikler, not: i.not, onay: i.onay, tekrarNot: i.tekrarNot, tekrarGiris: i.tekrarGiris || 0, ekAd: i.ekAd, gidis: i.gidis || '', yeni: i.yeni, siteAd, blokAd, adres: s.bilgi?.adres || '', gec: gecMi(i), gecDk: gecDk(i) };
     g.ad = siteAd + (blokAd ? `, ${blokAd}` : ''); const ks = kisalt(siteAd); g.kisa = ks + (blokAd ? ` ${blokAd.replace(/ Blok$/, '')}` : '');
     if (sahip) Object.assign(g, { calisanTel: k?.telefon || '', ucret: i.ucret, alacakta: i.alacakta, kaynak: i.kaynak });
     return g;
@@ -138,7 +138,12 @@ const Veri = (() => {
 
   /* ---------- plan ve günlük denetim (sunucuda zamanlayıcının yapacağı iş) ---------- */
   const planHazir = new Set();
+  /* aynı kapıda günde iki iş varsa saati şimdiye yakın olan */
+  const yakinIs = l => l[0]?.durum === 'bekliyor' ? l.filter(i => i.durum === 'bekliyor').sort((x, y) => Math.abs(dkOku(x.saat) - simdiDk()) - Math.abs(dkOku(y.saat) - simdiDk()))[0] : l[0];
   const yeniIs = (F, s, blokId, tarih, saat, calisanId, ek) => ({ id: `v-${s.id}-${blokId}-${tarih}`, firmaId: F, siteId: s.id, blokId, tarih, saat, calisanId, durum: 'bekliyor', kaynak: 'plan', yapilacak: s.isler.map(x => ({ ad: IS_UZUN[x] || x, tamam: 0 })), giris: 0, cikis: 0, fotoIstek: null, eksikler: [], not: '', onay: '', tekrarNot: '', ekAd: '', ucret: 0, alacakta: false, yeni: false, ekipId: '', ekip: null, ekipAd: '', ...ek });
+  /* günde ikinci, üçüncü gidiş: { id, saat, gunler, calisanId, ekipId?, bas, son ('' = hep sürer), an, kapali } */
+  const ekGidisler = s => (s.ekGidis || []).filter(g => !g.kapali), gidisOlur = (g, t) => g.gunler.includes(haftaGun(t)) && t >= g.bas && (!g.son || t <= g.son);
+  const planSatir = (s, i) => i.gidis ? ekGidisler(s).find(g => g.id === i.gidis && gidisOlur(g, i.tarih)) : s.plan.find(x => x.gun === haftaGun(i.tarih));
   const blokSaat = (s, p, i) => dkYaz(dkOku(p.saat) + i * (s.blokDk || 60));
   async function planla(F, son) {
     const an = `${F}|${bugun()}|${son}`; if (planHazir.has(an)) return;
@@ -147,6 +152,10 @@ const Veri = (() => {
     for (const s of S) if (s.durum === 'acik' && s.plan.length) for (let t = bugun(); t <= son; t = gunEkle(t, 1)) for (const p of s.plan) if (p.gun === haftaGun(t)) s.bloklar.forEach((b, i) => {
       const saat = blokSaat(s, p, i), v = yeniIs(F, s, b.id, t, saat, p.calisanId, atama(p, E));
       if (!var_.has(v.id) && !(t === bugun() && dkOku(saat) <= simdiDk() && anGun(s.acilis) === t)) yeni.push(v);
+    });
+    for (const s of S) if (s.durum === 'acik') for (const g of ekGidisler(s)) for (let t = g.bas > bugun() ? g.bas : bugun(); t <= son && (!g.son || t <= g.son); t = gunEkle(t, 1)) if (gidisOlur(g, t)) s.bloklar.forEach((b, i) => {
+      const saat = blokSaat(s, g, i), v = yeniIs(F, s, b.id, t, saat, g.calisanId, atama(g, E)); v.id += `-${g.id}`; v.gidis = g.id;
+      if (!var_.has(v.id) && !(t === bugun() && dkOku(saat) <= simdiDk() && anGun(g.an) === t)) yeni.push(v);
     });
     if (yeni.length) await yaz(['isler'], async a => { for (const v of yeni) await a.yoksa('isler', v); });
     planHazir.add(an);
@@ -168,6 +177,7 @@ const Veri = (() => {
     if (d.odeme) for (const a of [...A, ...yA]) if (a.vade <= B && !a.iptal) { const kalan = yuvar(a.tutar - gecerliler(T).filter(t => t.alacakId === a.id).reduce((x, t) => x + t.tutar, 0)), ge = gunFark(B, a.vade); if (kalan > 0) bild(`b-ode-${a.id}-${ge ? 'gec' : 'gun'}`, 'odeme', `${kisalt(S.get(a.siteId)?.ad || '')} ${ge ? 'ödemesi gecikti' : 'ödeme günü bugün'}`, `${ge ? `${ge} gün oldu, ` : ''}${para(kalan)} TL`, Math.min(simdi, new Date(`${B}T09:00`).getTime()), `#/odeme/${a.id}`); }
     if (d.aksam && simdiDk() >= 19 * 60) { const l = I.filter(gorunen), bi = l.filter(i => i.durum === 'bitti').length; if (l.length) bild(`b-aksam-${B}`, 'aksam', 'Bugünün özeti', `${l.length} işin ${bi} tanesi bitti`, new Date(`${B}T19:00`).getTime(), '#/bugun'); }
     if (d.geciken) for (const m of M) bild(`b-cikis-${m.id}`, 'saat', `${adinEk(m.ad || K.get(m.calisanId)?.ad || 'Çalışan')} çıkışı yazılmamış`, `${S.get(m.siteId)?.ad || ''}, ${gunAy(m.tarih)}`, simdi, `#/duzelt/${m.id}`);
+    for (const s of S.values()) if (s.durum === 'acik') for (const g of ekGidisler(s)) if (g.son && g.son >= B && g.son <= gunEkle(B, 7)) bild(`b-gidis-${s.id}-${g.id}-${g.son}`, 'gidis', `${s.ad}, ${saatY(g.saat)} gidişi bitiyor`, `Son gün ${gunTam(g.son)}. Sürecekse tarihi uzat.`, simdi, `#/site/${s.id}/gidis/${g.id}`);
     const yG = [], gi = new Set(G.map(x => x.id)); for (const g of G) if (g.tekrar && !g.geri && !g.kok) for (let n = sonrakiDonem(donemi(g.gun)); n <= dn; n = sonrakiDonem(n)) { const gun = vadeGunu(n, +g.gun.slice(8)), id = `${g.id}-${n}`; if (gun <= B && !gi.has(id)) yG.push({ ...g, id, kok: g.id, gun, an: simdi, belgeId: '', tekrar: false, gecmis: [{ an: simdi, kim: 'Kendiliğinden', ne: 'Her ay tekrar eden gider yazıldı' }] }); }
     if (yA.length || yB.length || yG.length) await yaz(['alacaklar', 'bildirimler', 'giderler'], async a => { for (const x of yG) await a.yoksa('giderler', x); for (const x of yA) await a.yoksa('alacaklar', x); for (const x of yB) await a.yoksa('bildirimler', x); });
   }
@@ -301,7 +311,7 @@ const Veri = (() => {
         const i = await isimiBul(a, F, k, id), s = await a.al('siteler', i.siteId), M = await a.mesai(id), K = esle(await a.firma('kullanicilar', F)), g = benimDurum(gorunum(i, new Map([[s.id, s]])), i, M, k.id);
         g.basi = i.calisanId === k.id; g.bitirir = bitirirMi(i, M, k.id); g.ekipUye = ekipAdlari(i, K); g.sureDk = s.blokDk; g.sure = sureHesap(mesaiDok(i, M)); g.burada = mesaiDok(i, M).map(m => ({ id: m.id, calisanId: m.calisanId, ad: m.ad || K.get(m.calisanId)?.ad || '', giris: m.giris, cikis: m.cikis, elle: !!m.ekleyen, ben: m.calisanId === k.id }));
         g.yapilacak = i.yapilacak.map(y => ({ ...y, kimAd: y.kim ? K.get(y.kim)?.ad || '' : '', alanAd: y.alan ? K.get(y.alan)?.ad || '' : '' })); if (i.ekip && g.basi) g.eklenebilir = [...K.values()].filter(x => x.rol === 'calisan' && x.durum === 'acik' && !M.some(m => m.calisanId === x.id && !m.cikis)).map(x => ({ id: x.id, ad: x.ad }));
-        g.fotolar = (await a.foto(id)).sort((x, y) => x.an - y.an); g.tel = f.telefon; g.bugunluk = bugunluk(i); g.adres = s.bilgi.adres || '';
+        g.fotolar = (await a.foto(id)).sort((x, y) => x.an - y.an); g.tel = f.telefon; g.bugunluk = bugunluk(i);
         g.bilgi = bugunluk(i) && i.durum !== 'bitti' && s.calisanGorsun ? { sifre: s.bilgi.sifre, anahtar: s.bilgi.anahtar, oda: s.bilgi.oda, not: s.bilgi.not } : null;
         return g;
       });
@@ -314,10 +324,11 @@ const Veri = (() => {
         if (!s) return { durum: 'yanlis' };
         const I = (await a.firma('isler', F)).filter(i => bende(i, k.id) && gorunen(i) && bugunluk(i)), S = new Map([[s.id, s]]);
         const bu = sirala(I.filter(i => i.siteId === s.id && i.blokId === b.id)); if (!bu.length) return { durum: 'yanlis' };
-        const i = bu.find(x => x.id === beklenen && x.durum !== 'bitti') || bu.find(x => x.durum === 'suruyor') || bu.find(x => x.durum !== 'bitti');
+        const i = bu.find(x => x.id === beklenen && x.durum !== 'bitti') || bu.find(x => x.durum === 'suruyor') || yakinIs(bu.filter(x => x.durum !== 'bitti'));
         if (!i) return { durum: 'bitmis', is: gorunum(bu[0], S) };
         const M = await a.mesai(i.id); if (icerdeMi(i, M, k.id)) return { durum: 'surer', is: gorunum(i, S) };
         for (const x of I) if (x.id !== i.id && icerdeMi(x, await a.mesai(x.id), k.id)) return { durum: 'once', is: gorunum(x, esle(await a.firma('siteler', F))) };
+        if (!kabul && i.durum === 'bekliyor' && dkOku(i.saat) - simdiDk() > 120 && bu.some(x => x.id !== i.id && x.tarih === i.tarih && x.durum === 'bitti')) return { durum: 'erken', is: gorunum(i, S) }; // günün ikinci gidişi: yanlışlıkla erken başlamasın
         if (beklenen && i.id !== beklenen && !kabul) return { durum: 'baska', is: gorunum(i, S) };
         const t = Date.now();
         if (i.durum !== 'suruyor') { // ilk gelen işi başlatır, ekipten sonra gelenler yalnız kendi girişini yazar
@@ -371,15 +382,15 @@ const Veri = (() => {
   const borcDurum = (a, T, S) => { const t = T.filter(x => x.alacakId === a.id), alinan = yuvar(gecerliler(t).reduce((n, x) => n + x.tutar, 0)), s = S.get(a.siteId); return { ...a, siteAd: s?.ad || '', alinan, kalan: yuvar(a.tutar - alinan), gec: gunFark(bugun(), a.vade), odemeler: t.sort((x, y) => y.an - x.an), baslik: borcAd(a) }; };
   const calisanlar = async (a, F) => (await a.firma('kullanicilar', F)).filter(k => k.rol === 'calisan').sort((x, y) => x.acilis - y.acilis || x.id.localeCompare(y.id, 'tr', { numeric: true }));
   const yokMu = (k, t) => !!k.yok && t >= k.yok.bas && t <= k.yok.son;
-  const siteGor = s => ({ id: s.id, ad: s.ad, bloklar: s.bloklar, plan: s.plan, blokDk: s.blokDk, isler: s.isler, kat: s.kat, aylik: s.aylik, odemeGunu: s.odemeGunu, durum: s.durum, bilgi: s.bilgi, calisanGorsun: s.calisanGorsun });
+  const siteGor = s => ({ id: s.id, ad: s.ad, bloklar: s.bloklar, plan: s.plan, blokDk: s.blokDk, isler: s.isler, kat: s.kat, aylik: s.aylik, odemeGunu: s.odemeGunu, durum: s.durum, bilgi: s.bilgi, calisanGorsun: s.calisanGorsun, ekGidis: ekGidisler(s) });
   async function paketSinir(a, f, ne) { const p = await a.al('paketler', f.paketId), sin = p?.[ne] || 0; if (!sin) return; const n = ne === 'site' ? (await a.firma('siteler', f.id)).filter(s => s.durum === 'acik').length : (await calisanlar(a, f.id)).filter(k => k.durum === 'acik').length; if (n >= sin) throw new Hata(`${p.ad} paket ${sin} ${ne === 'site' ? 'binaya' : 'çalışana'} kadar. Menü, Üyeliğim sayfasından paketini büyüt.`); }
   function yokBitir(k) { const B = bugun(), y = (k.yoklar || []).filter(x => x.bas <= B && x.son >= B).pop(); if (y) { if (y.bas === B) k.yoklar.splice(k.yoklar.indexOf(y), 1); else y.son = gunEkle(B, -1); } k.yok = null; }
   /* bekleyen işleri sitenin yeni planına uydurur; başlamış ve bitmişlere dokunmaz. Döner: işi değişen çalışanlar */
   async function isleriUydur(a, F, s, eski) {
     const haberli = new Set(), B = bugun(), E = esle(await a.firma('ekipler', F)), ekle = i => kisileri(i).forEach(c => haberli.add(c));
     for (const i of await a.tarih(F, B, '9999-12-31')) if (i.siteId === s.id && i.durum === 'bekliyor' && i.kaynak !== 'ek') {
-      const g = haftaGun(i.tarih), p = s.plan.find(x => x.gun === g), ep = eski.plan.find(x => x.gun === g), n = s.bloklar.findIndex(b => b.id === i.blokId);
-      if (n < 0 || (i.kaynak === 'plan' && !i.elle && !p)) { await a.sil('isler', i.id); ekle(i); continue; }
+      const p = planSatir(s, i), ep = planSatir(eski, i), n = s.bloklar.findIndex(b => b.id === i.blokId);
+      if (n < 0 || (i.kaynak === 'plan' && (!i.elle || i.gidis) && !p)) { await a.sil('isler', i.id); ekle(i); continue; }
       if (i.kaynak === 'plan' && p) { if (ep && planKim(p) !== planKim(ep)) { ekle(i); Object.assign(i, atama(p, E)); ekle(i); i.yeni = i.tarih === B; } if (!ep || p.saat !== ep.saat || s.blokDk !== eski.blokDk) { if (i.saat !== blokSaat(s, p, n)) ekle(i); i.saat = blokSaat(s, p, n); } }
       i.yapilacak = s.isler.map(x => ({ ad: IS_UZUN[x] || x, tamam: 0 })); await a.koy('isler', i);
     }
@@ -389,7 +400,7 @@ const Veri = (() => {
   /* ekip değişince bekleyen işleri ve planı ona uydurur */
   async function ekipYay(a, F, e) {
     const acik = e.durum === 'acik' && e.uyeler.length > 0;
-    for (const s of await a.firma('siteler', F)) { let d = false; for (const p of s.plan) if (p.ekipId === e.id) { if (e.basi) p.calisanId = e.basi; if (!acik) delete p.ekipId; d = true; } if (d) await a.koy('siteler', s); }
+    for (const s of await a.firma('siteler', F)) { let d = false; for (const p of s.plan) if (p.ekipId === e.id) { if (e.basi) p.calisanId = e.basi; if (!acik) delete p.ekipId; d = true; } for (const p of s.ekGidis || []) if (p.ekipId === e.id) { if (e.basi) p.calisanId = e.basi; if (!acik) delete p.ekipId; d = true; } if (d) await a.koy('siteler', s); }
     for (const i of await a.tarih(F, bugun(), '9999-12-31')) if (i.ekipId === e.id && i.durum === 'bekliyor') { if (!acik) Object.assign(i, TEK(e.basi)); else if (!i.elle) Object.assign(i, ekipAtama(e)); else i.ekipAd = e.ad; await a.koy('isler', i); }
   }
   async function ekiptenCik(a, F, id) { for (const e of await a.firma('ekipler', F)) if (e.durum === 'acik' && e.uyeler.includes(id)) { e.uyeler = e.uyeler.filter(x => x !== id); if (e.basi === id) e.basi = e.uyeler[0] || id; if (!e.uyeler.length) e.durum = 'kapali'; await a.koy('ekipler', e); await ekipYay(a, F, e); } }
@@ -397,7 +408,8 @@ const Veri = (() => {
   async function sahipsizler(a, F) {
     const K = esle(await a.firma('kullanicilar', F)), S = await a.firma('siteler', F), SM = esle(S), yok = id => { const k = K.get(id); return !k || k.durum !== 'acik'; }, l = [];
     for (const s of S) if (s.durum === 'acik') for (const p of s.plan) if (!p.ekipId && yok(p.calisanId)) l.push({ id: `p|${s.id}|${p.gun}`, siteId: s.id, gun: p.gun, saat: p.saat, ad: s.ad, eskiId: p.calisanId, eskiAd: K.get(p.calisanId)?.ad || '', bloklar: s.bloklar.length });
-    for (const i of sirala((await a.firma('isler', F)).filter(i => (i.durum === 'tekrar' || (i.durum === 'bekliyor' && i.tarih >= bugun())) && !i.ekip && yok(i.calisanId)))) if (!l.some(p => p.siteId === i.siteId && p.gun === haftaGun(i.tarih) && p.eskiId === i.calisanId && i.durum === 'bekliyor')) l.push({ id: `i|${i.id}`, isId: i.id, siteId: i.siteId, gun: haftaGun(i.tarih), tarih: i.tarih, saat: i.saat, ad: gorunum(i, SM).ad, eskiId: i.calisanId, eskiAd: K.get(i.calisanId)?.ad || '' });
+    for (const s of S) if (s.durum === 'acik') for (const g of ekGidisler(s)) if (!g.ekipId && yok(g.calisanId) && !(g.son && g.son < bugun())) l.push({ id: `e|${s.id}|${g.id}`, siteId: s.id, gidis: g.id, gun: g.gunler[0], gunler: g.gunler, saat: g.saat, ad: s.ad, eskiId: g.calisanId, eskiAd: K.get(g.calisanId)?.ad || '', bloklar: s.bloklar.length });
+    for (const i of sirala((await a.firma('isler', F)).filter(i => (i.durum === 'tekrar' || (i.durum === 'bekliyor' && i.tarih >= bugun())) && !i.ekip && yok(i.calisanId)))) if (!l.some(p => p.siteId === i.siteId && (p.gidis || '') === (i.gidis || '') && (p.gunler || [p.gun]).includes(haftaGun(i.tarih)) && p.eskiId === i.calisanId && i.durum === 'bekliyor')) l.push({ id: `i|${i.id}`, isId: i.id, siteId: i.siteId, gun: haftaGun(i.tarih), tarih: i.tarih, saat: i.saat, ad: gorunum(i, SM).ad, eskiId: i.calisanId, eskiAd: K.get(i.calisanId)?.ad || '' });
     return l.sort((x, y) => x.gun - y.gun || x.saat.localeCompare(y.saat));
   }
   /* hesap: bir firmanın giren çıkan parası, p: 'YYYY-AA' ya da 'YYYY' */
@@ -484,7 +496,20 @@ const Veri = (() => {
       });
       await degisti(); await denetle(F); return id;
     },
-    async siteBilgi(id, v) { const { F } = await yetki('sahip'); await yaz(['siteler'], async a => { const s = benim(await a.al('siteler', id), F); const b = {}; for (const n of ['yonetici', 'yoneticiTel', 'adres', 'sifre', 'anahtar', 'oda', 'not']) b[n] = kes(v[n], n === 'not' ? 300 : 120); b.yoneticiTel = b.yoneticiTel && telYaz(b.yoneticiTel); s.bilgi = b; await a.koy('siteler', s); }); await degisti(); },
+    /* günde bir kez daha gidilecek saat; id boşsa yeni */
+    async gidisKaydet(siteId, v) {
+      const { F } = await yetki('sahip'), B = bugun(), gunler = [...new Set(v.gunler.map(Number))].filter(n => n >= 0 && n <= 6).sort(); if (!/^\d\d:\d\d$/.test(v.saat)) throw new Hata('Saati seç.'); if (!gunler.length) throw new Hata('En az bir gün seç.'); if (v.son && (!/^\d{4}-\d\d-\d\d$/.test(v.son) || isNaN(gunOku(v.son)))) throw new Hata('Bitiş tarihini seç.'); if (v.son && v.son < B) throw new Hata('Bitiş tarihi geçmiş bir gün olamaz.');
+      await yaz(['siteler', 'isler', 'kullanicilar', 'ekipler', 'bildirimler'], async a => {
+        const s = benim(await a.al('siteler', siteId), F), eski = structuredClone(s), at = await kimCoz(a, F, v.kim).catch(() => { throw new Hata('Kimin gideceğini seç.'); }), dk = s.blokDk || 60, top = dk * s.bloklar.length, bas = dkOku(v.saat); if (bas + top > 1439) throw new Hata('Bu saatte başlarsa gece yarısını geçer. Daha erken bir saat seç.');
+        const cakis = x => bas < dkOku(x.saat) + top && dkOku(x.saat) < bas + top, b = s.plan.find(p => gunler.includes(p.gun) && cakis(p)) || ekGidisler(s).find(g => g.id !== v.id && g.gunler.some(n => gunler.includes(n)) && !(g.son && g.son < B) && cakis(g)); if (b) throw new Hata(`Saat ${saatY(b.saat)} gidişiyle çakışıyor. Başka bir saat seç.`);
+        s.ekGidis ||= []; let g = v.id ? ekGidisler(s).find(x => x.id === v.id) : null; if (v.id && !g) throw new Hata('Kayıt bulunamadı.'); if (!g) s.ekGidis.push(g = { id: `e${s.ekGidis.length + 1}`, bas: B, kapali: 0 }); delete g.ekipId; Object.assign(g, { saat: v.saat, gunler, son: v.son || '', an: Date.now(), calisanId: at.calisanId, ...(at.ekipId ? { ekipId: at.ekipId } : {}) });
+        await a.koy('siteler', s); const h2 = await isleriUydur(a, F, s, eski); if (!v.id) kisileri(at).forEach(c => h2.add(c)); await planHaberi(a, F, h2, `${s.ad}, ${saatY(v.saat)}`);
+      });
+      await degisti(); await denetle(F);
+    },
+    /* gidiş biter, kaydı durur; bekleyen işleri takvimden çıkar */
+    async gidisBitir(siteId, id) { const { F } = await yetki('sahip'); await yaz(['siteler', 'isler', 'ekipler', 'bildirimler'], async a => { const s = benim(await a.al('siteler', siteId), F), eski = structuredClone(s), g = ekGidisler(s).find(x => x.id === id); if (!g) throw new Hata('Kayıt bulunamadı.'); g.kapali = Date.now(); await a.koy('siteler', s); await planHaberi(a, F, await isleriUydur(a, F, s, eski), s.ad); }); await degisti(); },
+    async siteBilgi(id, v) { const { F } = await yetki('sahip'); await yaz(['siteler'], async a => { const s = benim(await a.al('siteler', id), F); const b = {}; for (const n of ['yonetici', 'yoneticiTel', 'adres', 'sifre', 'anahtar', 'oda', 'not']) b[n] = kes(v[n], n === 'not' ? 300 : n === 'adres' ? 200 : 120); b.yoneticiTel = b.yoneticiTel && telYaz(b.yoneticiTel); s.bilgi = b; await a.koy('siteler', s); }); await degisti(); },
     async siteGorsun(id, v) { const { F } = await yetki('sahip'); await yaz(['siteler'], async a => { const s = benim(await a.al('siteler', id), F); s.calisanGorsun = !!v; await a.koy('siteler', s); }); await degisti(); },
     async siteDurum(id, durum) { const { f, F } = await yetki('sahip'); await yaz(['siteler', 'isler', 'paketler'], async a => { const s = benim(await a.al('siteler', id), F); if (durum === 'acik' && s.durum !== 'acik') await paketSinir(a, f, 'site'); s.durum = durum === 'acik' ? 'acik' : 'kapali'; await a.koy('siteler', s); if (s.durum === 'kapali') for (const i of await a.tarih(F, bugun(), '9999-12-31')) if (i.siteId === id && i.durum === 'bekliyor') await a.sil('isler', i.id); }); await degisti(); },
 
@@ -534,8 +559,8 @@ const Veri = (() => {
     async sahipsiz() {
       const { F } = await yetki('sahip'); await planla(F, gunEkle(bugun(), 14));
       return oku(['siteler', 'isler', 'kullanicilar', 'ekipler'], async a => {
-        const liste = await sahipsizler(a, F), S = await a.firma('siteler', F), E = esle(await a.firma('ekipler', F)), plan = []; for (const s of S) if (s.durum === 'acik') for (const p of s.plan) for (const c of kisileri(atama(p, E))) plan.push({ c, gun: p.gun, bas: dkOku(p.saat), son: dkOku(p.saat) + s.bloklar.length * (s.blokDk || 60) });
-        const cak = kisi => liste.filter(l => plan.some(p => kisi.includes(p.c) && p.gun === l.gun && dkOku(l.saat) < p.son && dkOku(l.saat) + (S.find(s => s.id === l.siteId)?.blokDk || 60) * (l.bloklar || 1) > p.bas)).length;
+        const liste = await sahipsizler(a, F), S = await a.firma('siteler', F), E = esle(await a.firma('ekipler', F)), plan = []; for (const s of S) if (s.durum === 'acik') for (const p of s.plan) for (const c of kisileri(atama(p, E))) plan.push({ c, gun: p.gun, bas: dkOku(p.saat), son: dkOku(p.saat) + s.bloklar.length * (s.blokDk || 60) }); for (const s of S) if (s.durum === 'acik') for (const g of ekGidisler(s)) for (const gun of g.gunler) for (const c of kisileri(atama(g, E))) plan.push({ c, gun, bas: dkOku(g.saat), son: dkOku(g.saat) + s.bloklar.length * (s.blokDk || 60) });
+        const cak = kisi => liste.filter(l => plan.some(p => kisi.includes(p.c) && (l.gunler || [l.gun]).includes(p.gun) && dkOku(l.saat) < p.son && dkOku(l.saat) + (S.find(s => s.id === l.siteId)?.blokDk || 60) * (l.bloklar || 1) > p.bas)).length;
         return { liste, aday: [...(await calisanlar(a, F)).filter(k => k.durum === 'acik').map(k => ({ id: k.id, ad: k.ad, cakisma: cak([k.id]) })), ...[...E.values()].filter(e => e.durum === 'acik' && e.uyeler.length).map(e => ({ id: e.id, ad: e.ad, ekip: true, cakisma: cak(e.uyeler) }))].sort((x, y) => x.cakisma - y.cakisma || !!x.ekip - !!y.ekip) };
       });
     },
@@ -544,8 +569,8 @@ const Veri = (() => {
       await yaz(['siteler', 'isler', 'kullanicilar', 'ekipler', 'bildirimler'], async a => {
         const at = await kimCoz(a, F, kim), L = (await sahipsizler(a, F)).filter(l => idler.includes(l.id)), E = esle(await a.firma('ekipler', F)); if (!L.length) throw new Hata('Bu işler zaten verildi.');
         for (const l of L) if (l.isId) { const i = await a.al('isler', l.isId); Object.assign(i, at, { yeni: true }); await a.koy('isler', i); } else {
-          const s = await a.al('siteler', l.siteId), p = s.plan.find(x => x.gun === l.gun); p.calisanId = at.calisanId; if (at.ekipId) p.ekipId = at.ekipId; else delete p.ekipId; await a.koy('siteler', s);
-          for (const i of await a.tarih(F, bugun(), '9999-12-31')) if (i.siteId === l.siteId && i.calisanId === l.eskiId && !i.ekip && i.durum === 'bekliyor' && haftaGun(i.tarih) === l.gun && i.kaynak === 'plan') { Object.assign(i, atama(p, E), { yeni: i.tarih === bugun() }); await a.koy('isler', i); }
+          const s = await a.al('siteler', l.siteId), p = l.gidis ? s.ekGidis.find(x => x.id === l.gidis) : s.plan.find(x => x.gun === l.gun); p.calisanId = at.calisanId; if (at.ekipId) p.ekipId = at.ekipId; else delete p.ekipId; await a.koy('siteler', s);
+          for (const i of await a.tarih(F, bugun(), '9999-12-31')) if (i.siteId === l.siteId && i.calisanId === l.eskiId && !i.ekip && i.durum === 'bekliyor' && (i.gidis || '') === (l.gidis || '') && (l.gunler || [l.gun]).includes(haftaGun(i.tarih)) && i.kaynak === 'plan') { Object.assign(i, atama(p, E), { yeni: i.tarih === bugun() }); await a.koy('isler', i); }
         }
         for (const c of kisileri(at)) await a.koy('bildirimler', { id: 'b-' + jeton(), firmaId: F, aliciId: c, tur: 'plan', baslik: `Sana ${L.length} iş verildi`, alt: [...new Set(L.map(l => l.ad))].join(', '), an: Date.now(), goruldu: false, yol: '' });
       });
@@ -565,7 +590,7 @@ const Veri = (() => {
     },
     async ekipKapat(id) { const { F } = await yetki('sahip'); await yaz(['ekipler', 'isler', 'siteler'], async a => { const e = benim(await a.al('ekipler', id), F); e.durum = 'kapali'; await a.koy('ekipler', e); await ekipYay(a, F, e); }); await degisti(); },
     /* bir ekibin ya da çalışanın o günkü sırası: sitelerin haftalık planından gelir, oraya yazılır */
-    async sira(kim, gun) { const { F } = await yetki('sahip'); return oku(['siteler', 'ekipler', 'kullanicilar'], async a => { const e = await a.al(kim.startsWith('grup-') ? 'ekipler' : 'kullanicilar', kim); benim(e, F); const S = (await a.firma('siteler', F)).filter(s => s.durum === 'acik'), dk = s => (s.blokDk || 60) * s.bloklar.length; return { ad: e.ad, liste: S.flatMap(s => s.plan.filter(p => p.gun === gun && planKim(p) === kim).map(p => ({ siteId: s.id, ad: s.ad, saat: p.saat, dk: dk(s), yol: p.yol || 0 }))).sort((x, y) => x.saat.localeCompare(y.saat)), bos: S.filter(s => !s.plan.some(p => p.gun === gun)).map(s => ({ siteId: s.id, ad: s.ad, dk: dk(s), yol: 20 })), gunler: [0, 1, 2, 3, 4, 5, 6].map(g => S.filter(s => s.plan.some(p => p.gun === g && planKim(p) === kim)).length) }; }); },
+    async sira(kim, gun) { const { F } = await yetki('sahip'); return oku(['siteler', 'ekipler', 'kullanicilar'], async a => { const e = await a.al(kim.startsWith('grup-') ? 'ekipler' : 'kullanicilar', kim); benim(e, F); const S = (await a.firma('siteler', F)).filter(s => s.durum === 'acik'), dk = s => (s.blokDk || 60) * s.bloklar.length; return { ad: e.ad, ek: S.flatMap(s => ekGidisler(s).filter(g => g.gunler.includes(gun) && planKim(g) === kim && !(g.son && g.son < bugun())).map(g => ({ siteId: s.id, id: g.id, ad: s.ad, saat: g.saat }))).sort((x, y) => x.saat.localeCompare(y.saat)), liste: S.flatMap(s => s.plan.filter(p => p.gun === gun && planKim(p) === kim).map(p => ({ siteId: s.id, ad: s.ad, saat: p.saat, dk: dk(s), yol: p.yol || 0 }))).sort((x, y) => x.saat.localeCompare(y.saat)), bos: S.filter(s => !s.plan.some(p => p.gun === gun)).map(s => ({ siteId: s.id, ad: s.ad, dk: dk(s), yol: 20 })), gunler: [0, 1, 2, 3, 4, 5, 6].map(g => S.filter(s => s.plan.some(p => p.gun === g && planKim(p) === kim)).length) }; }); },
     async siraKaydet(kim, gun, liste) {
       const { k: yazan, F } = await yetki('sahip');
       await yaz(['siteler', 'isler', 'ekipler', 'kullanicilar', 'bildirimler', 'anlasmalar'], async a => {
