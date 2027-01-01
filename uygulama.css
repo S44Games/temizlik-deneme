@@ -219,3 +219,11 @@ dialog[open]{animation:yukari .26s cubic-bezier(.2,.75,.25,1)}dialog[open]::back
 .ana:has(>.hero)+.altb:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:20px;background:linear-gradient(transparent,var(--zem));pointer-events:none}
 @media(min-width:600px) and (max-width:959px){.sahip .ktu{padding-left:13px;padding-right:11px}.sahip .ktu .n{font-size:19.5px}}
 @media(max-width:389px){.hero h1{font-size:25px}}@media(max-width:374px){.hero h1{font-size:23px}}
+
+/* gecikme rengi, sade satırlar, gün şeridi, üç kutu (v8) */
+.gec{transition:background-color .6s}.gec .alt,.gec .isaat,.gec .gsoz{color:inherit}.gsoz{font-size:18px;font-weight:600}.et.gc{transition:background-color .6s}.dug.siyah{background:#151515;color:#fff}.pk.gec b,.pk.gec span{color:inherit}
+.isaat{font-size:23px;font-weight:700;min-width:68px;flex:none;white-space:nowrap}.kisak>.yana{color:var(--ana)}.isk>div{flex:1}.kisak{min-height:68px;padding-top:13px;padding-bottom:13px}.isgrup{display:grid;gap:10px}.uyarik .e{color:var(--ink)}.uyarik .e .ic{color:var(--ana)}
+.uclu{display:flex;gap:9px;margin-top:12px}.uclu div{flex:1;min-width:0;background:var(--vur);border-radius:15px;padding:9px 11px}.uclu div:last-child{flex:1.35}.uclu span{display:block;font-size:16px;color:var(--mut)}.uclu b{font-size:20px;font-weight:700;white-space:nowrap}
+.serit{display:flex;gap:6px}.serit a{flex:1;min-width:0;text-align:center;border-radius:16px;background:var(--krt);padding:10px 0;min-height:66px;color:var(--mut)}.serit span{display:block;font-size:16px;font-weight:500}.serit b{display:block;font-size:22px;line-height:1.25;color:var(--ink)}.serit .bu{box-shadow:inset 0 0 0 2px var(--ana)}.serit .sec,.serit .sec b{background:var(--dol);color:var(--ust)}
+.ayk{justify-content:space-between;padding:6px 8px}.gok{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;flex:none;background:var(--vur)}.gok.soluk{background:none;opacity:.3}.pkart{padding:17px 18px}.bt{font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.4px}.kalank{background:var(--dol);color:var(--ust);font-weight:500}.kalank .buyuk{color:var(--ust)}
+@media(max-width:374px){.isaat{font-size:20px;min-width:58px}.uclu b{font-size:17px}.uclu div{padding:8px}.serit{gap:4px}.serit b{font-size:19px}.bt{font-size:24px}}
