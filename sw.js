@@ -1,8 +1,8 @@
 // İnternetsiz çalışma. Dosyalardan biri değişince SURUM da değişmeli, yoksa telefon eskisini gösterir.
-const SURUM = 'temizlik-deneme-3';
+const SURUM = 'temizlik-deneme-4';
 const DOSYA = ['./', 'index.html', 'uygulama.css', 'manifest.webmanifest',
   'js/tema.js', 'js/ortak.js', 'js/simge.js', 'js/karekod.js', 'js/ornek.js', 'js/veri.js', 'js/arayuz.js', 'js/kamera.js',
-  'js/giris.js', 'js/calisan.js', 'js/sahip.js', 'js/yonetim.js', 'js/basla.js',
+  'js/giris.js', 'js/calisan.js', 'js/sahip.js', 'js/yonetim.js', 'js/kayit.js', 'js/basla.js',
   'simge/simge-180.png', 'simge/simge-192.png', 'simge/simge-512.png'];
 
 self.addEventListener('install', o => o.waitUntil(

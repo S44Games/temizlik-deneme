@@ -90,6 +90,13 @@ table{border-collapse:collapse;width:100%;font-size:16px}th{text-align:left;font
 .balon{border-radius:14px;padding:11px 15px;font-size:17px;max-width:88%;align-self:flex-start;background:var(--gri);white-space:pre-wrap}.balon.ben{align-self:flex-end;background:var(--acik)}
 .sol{display:block}
 
+.govdeic{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-content:start}
+.satl{width:100%;min-height:56px;padding:9px 0}.satl .sag{white-space:nowrap}.satl .sol,.sag>.sol{font-weight:400}.sag>.ad.sol{font-weight:600}
+.deger{font-size:16px;flex:0 1 auto!important;overflow-wrap:anywhere}.cizik{text-decoration:line-through;color:var(--mut)}.iban{overflow-wrap:anywhere;margin:3px 0}
+.arama{max-width:460px}.arama::-webkit-search-cancel-button{width:22px;height:22px}
+.belge{display:grid;place-items:center;color:var(--ana)}.tekbelge .foto{height:230px}.mini.uzun{white-space:normal;text-align:left;flex:0 1 auto;max-width:100%}.fatd{min-height:30px;padding:3px 0}
+#kagitlar{display:none}
+
 /* pencere ve haber */
 dialog{border:0;border-radius:20px;padding:20px;margin:auto;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--krt);color:var(--ink);box-shadow:0 20px 60px #0006}dialog::backdrop{background:#0b171dAA}
 dialog form,dialog .ic2{display:flex;flex-direction:column;gap:13px}dialog h2{font-size:21px;line-height:1.2}
@@ -129,6 +136,7 @@ dialog.buyukfoto{width:min(960px,calc(100vw - 20px));padding:10px;background:#0f
 .ikisut{display:grid;gap:18px;align-items:start}@media(min-width:960px){.ikisut{grid-template-columns:1fr 1fr}.ikisut.genis-sol{grid-template-columns:minmax(0,1fr) 330px}.ikisut.dar-sol{grid-template-columns:320px minmax(0,1fr)}}
 
 @media print{
+.kagitta #kok{display:none!important}.kagitta #kagitlar{display:block;color:#000;font-size:10.5pt}#kagitlar h1{font-size:17pt}#kagitlar p{margin:2mm 0 4mm}#kagitlar table{font-size:9.5pt;width:100%}#kagitlar th,#kagitlar td{padding:1.6mm 1.8mm;border-bottom:.3mm solid #b5bfc3;color:#000;text-align:left;font-size:inherit;vertical-align:top}#kagitlar td.say{text-align:right;white-space:nowrap}#kagitlar tr{break-inside:avoid}#kagitlar thead{display:table-header-group}#kagitlar .son{font-weight:700;font-size:11pt}
 body,html{background:#fff!important}.yan,.nav,.ust,.dip,.yazdirma,#haberler,dialog{display:none!important}.uyg,.ana,.govde{display:block!important;padding:0!important;margin:0!important;max-width:none!important;background:#fff!important;min-height:0!important}
 .sayfakod{display:block}.kagit{border:2px solid #16313d;border-radius:10mm;padding:8mm;margin:0 auto 10mm;width:150mm;break-inside:avoid;page-break-inside:avoid}.kagit .karekod{width:70mm;height:70mm}
 }
